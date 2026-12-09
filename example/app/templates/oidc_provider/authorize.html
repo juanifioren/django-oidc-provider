@@ -1,10 +1,10 @@
 {% extends 'base.html' %}
-{% load i18n static %}
+{% load i18n %}
 
 {% block content %}
 
 <div class="row">
-    <div class="col-md-6 col-md-offset-3">
+    <div class="col-md-6 offset-md-3">
         <h2>{% trans 'Request for Permission' %}</h2>
         <p class="lead">Client <i>{{ client.name }}</i> would like to access this information of you.</p>
         <form method="post" action="{% url 'oidc_provider:authorize' %}">
@@ -12,12 +12,13 @@
             {{ hidden_inputs }}
             <ul>
                 {% for scope in scopes %}
-                <li><strong>{{ scope.name }}</strong> <br><i class="text-muted">{{ scope.description }}</i></li>
+                <li><strong>{{ scope.name }}</strong><br><i class="text-body-secondary">{{ scope.description }}</i></li>
                 {% endfor %}
             </ul>
-            <br>
-            <input type="submit" class="btn btn-primary btn-block btn-lg" name="allow" value="{% trans 'Accept' %}" />
-            <input type="submit" class="btn btn-secondary btn-block" value="{% trans 'Decline' %}" />
+            <div class="d-grid gap-2">
+                <input type="submit" class="btn btn-primary btn-lg" name="allow" value="{% trans 'Accept' %}">
+                <input type="submit" class="btn btn-secondary" value="{% trans 'Decline' %}">
+            </div>
         </form>
     </div>
 </div>

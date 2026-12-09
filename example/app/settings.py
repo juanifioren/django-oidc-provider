@@ -8,8 +8,6 @@ SECRET_KEY = "c14d549c574e4d8cf162404ef0b04598"
 
 DEBUG = True
 
-TEMPLATE_DEBUG = False
-
 ALLOWED_HOSTS = ["*"]
 
 # Application definition
@@ -25,7 +23,7 @@ INSTALLED_APPS = [
     "oidc_provider",
 ]
 
-MIDDLEWARE_CLASSES = [
+MIDDLEWARE = [
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -34,7 +32,6 @@ MIDDLEWARE_CLASSES = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "oidc_provider.middleware.SessionManagementMiddleware",
 ]
-MIDDLEWARE = MIDDLEWARE_CLASSES
 
 TEMPLATES = [
     {
@@ -65,6 +62,10 @@ DATABASES = {
     }
 }
 
+# oidc_provider models use AutoField primary keys. Setting it explicitly silences the
+# models.W042 warning without generating new migrations.
+DEFAULT_AUTO_FIELD = "django.db.models.AutoField"
+
 # Internationalization
 
 LANGUAGE_CODE = "en-us"
@@ -72,8 +73,6 @@ LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
 
 USE_I18N = True
-
-USE_L10N = True
 
 USE_TZ = True
 
