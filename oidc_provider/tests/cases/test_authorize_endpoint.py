@@ -33,6 +33,7 @@ from oidc_provider import settings
 from oidc_provider.lib.endpoints.authorize import AuthorizeEndpoint
 from oidc_provider.lib.errors import RedirectUriError
 from oidc_provider.lib.utils.authorize import strip_prompt_login
+from oidc_provider.models import UserConsent
 from oidc_provider.tests.app.utils import FAKE_CODE_CHALLENGE
 from oidc_provider.tests.app.utils import create_fake_client
 from oidc_provider.tests.app.utils import create_fake_user
@@ -362,8 +363,9 @@ class AuthorizationCodeFlowTestCase(TestCase, AuthorizeEndpointMixin):
 
     def test_public_client_auto_approval(self):
         """
-        It's recommended not auto-approving requests for non-confidential
-        clients using Authorization Code.
+        Disabling require_consent is an administrative consent decision, so it
+        also applies to public clients using Authorization Code.
+        See: https://github.com/juanifioren/django-oidc-provider/issues/459
         """
         data = {
             "client_id": self.client_public_with_no_consent.client_id,
@@ -375,6 +377,56 @@ class AuthorizationCodeFlowTestCase(TestCase, AuthorizeEndpointMixin):
 
         response = self._auth_request("get", data, is_user_authenticated=True)
 
+        self.assertEqual(response.status_code, 302)
+        is_code_ok = is_code_valid(
+            url=response["Location"], user=self.user, client=self.client_public_with_no_consent
+        )
+        self.assertTrue(is_code_ok, msg="Code returned is invalid or missing.")
+
+    def test_public_client_auto_approval_prompt_consent_still_asks(self):
+        """
+        prompt=consent forces the consent screen even if the client does not
+        require consent.
+        """
+        data = {
+            "client_id": self.client_public_with_no_consent.client_id,
+            "response_type": "code",
+            "redirect_uri": self.client_public_with_no_consent.default_redirect_uri,
+            "scope": "openid email",
+            "state": self.state,
+            "prompt": "consent",
+        }
+
+        response = self._auth_request("get", data, is_user_authenticated=True)
+
+        self.assertIn("Request for Permission", response.content.decode("utf-8"))
+
+    def test_public_client_consent_is_not_reused(self):
+        """
+        A public client using Authorization Code cannot prove it is the client
+        the user approved before, so previous consent is not reused.
+        See: https://www.rfc-editor.org/rfc/rfc8252#section-8.6
+        """
+        data = {
+            "client_id": self.client_public.client_id,
+            "response_type": "code",
+            "redirect_uri": self.client_public.default_redirect_uri,
+            "scope": "openid email",
+            "state": self.state,
+        }
+        self.assertTrue(self.client_public.reuse_consent)
+
+        # The user accepts once, which stores a UserConsent.
+        response = self._auth_request(
+            "post", dict(data, allow="Accept"), is_user_authenticated=True
+        )
+        self.assertTrue(is_code_valid(response["Location"], self.user, self.client_public))
+        self.assertTrue(
+            UserConsent.objects.filter(user=self.user, client=self.client_public).exists()
+        )
+
+        # The next request still asks for consent.
+        response = self._auth_request("get", data, is_user_authenticated=True)
         self.assertIn("Request for Permission", response.content.decode("utf-8"))
 
     def test_prompt_none_parameter(self):
