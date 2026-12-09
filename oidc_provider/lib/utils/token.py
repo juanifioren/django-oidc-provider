@@ -20,10 +20,13 @@ from oidc_provider.models import Token
 _rsa_key_cache = {}
 
 
-def create_id_token(token, user, aud, nonce="", at_hash="", request=None, scope=None):
+def create_id_token(
+    token, user, aud, nonce="", at_hash="", request=None, scope=None, auth_time=None
+):
     """
     Creates the id_token dictionary.
     See: http://openid.net/specs/openid-connect-core-1_0.html#IDToken
+    Pass auth_time to keep the time of the original authentication (e.g. on refresh).
     Return a dic.
     """
     if scope is None:
@@ -36,8 +39,9 @@ def create_id_token(token, user, aud, nonce="", at_hash="", request=None, scope=
     now = int(time.time())
     iat_time = now
     exp_time = int(now + expires_in)
-    user_auth_time = user.last_login or user.date_joined
-    auth_time = int(dateformat.format(user_auth_time, "U"))
+    if auth_time is None:
+        user_auth_time = user.last_login or user.date_joined
+        auth_time = int(dateformat.format(user_auth_time, "U"))
 
     dic = {
         "iss": get_issuer(request=request),

@@ -13,6 +13,7 @@ Unreleased
 * Removed: Support for Python 3.8 and 3.9 (both end-of-life). ``python_requires`` is now ``>=3.10``.
 * Fixed: Test suite no longer depends on ``six``.
 * Fixed: ``require_consent`` disabled now skips consent for public clients using ``code`` response types too. Reused consent still does not apply to them (#459).
+* Fixed: Refreshed ID Tokens keep the ``auth_time`` of the original authentication instead of the user's latest login. Token responses for non-OpenID grants no longer include an empty ``id_token`` (#378).
 * Fixed: Token endpoint transaction now uses the database selected by ``DATABASE_ROUTERS`` instead of always ``default`` (#465).
 
 0.9.0

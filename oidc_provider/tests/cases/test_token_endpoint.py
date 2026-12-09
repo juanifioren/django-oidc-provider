@@ -2,6 +2,7 @@ import json
 import time
 import uuid
 from base64 import b64encode
+from datetime import timedelta
 from unittest.mock import patch
 
 try:
@@ -27,6 +28,7 @@ from django.http import JsonResponse
 from django.test import RequestFactory
 from django.test import TestCase
 from django.test import override_settings
+from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 import oidc_provider.lib.utils
@@ -419,6 +421,60 @@ class TokenTestCase(TestCase):
         request is ['openid', 'email'].
         """
         self.do_refresh_token_check(scope=["openid"])
+
+    def test_refresh_token_keeps_original_auth_time(self):
+        """
+        The refreshed ID Token's auth_time must be the time of the original
+        authentication, even if the user logged in again in between.
+        See https://openid.net/specs/openid-connect-core-1_0.html#RefreshTokenResponse
+        """
+        original_login = timezone.now() - timedelta(hours=1)
+        self.user.last_login = original_login
+        self.user.save()
+
+        code = self._create_code()
+        response = self._post_request(self._auth_code_post_data(code=code.code))
+        response_dic1 = json.loads(response.content.decode("utf-8"))
+        id_token1 = decode_id_token(response_dic1["id_token"], self.client)
+
+        # The user logs in again (e.g. through another client).
+        self.user.last_login = timezone.now()
+        self.user.save()
+
+        post_data = self._refresh_token_post_data(response_dic1["refresh_token"])
+        response = self._post_request(post_data)
+        response_dic2 = json.loads(response.content.decode("utf-8"))
+        id_token2 = decode_id_token(response_dic2["id_token"], self.client)
+
+        self.assertEqual(id_token1["auth_time"], id_token2["auth_time"])
+        self.assertEqual(id_token1["auth_time"], int(original_login.timestamp()))
+
+    def test_no_id_token_without_authentication(self):
+        """
+        A grant that is not an OpenID Connect authentication (no openid scope)
+        must not return an id_token, neither on code exchange nor on refresh.
+        """
+        code = create_code(
+            user=self.user,
+            client=self.client,
+            scope=["email"],
+            nonce=FAKE_NONCE,
+            is_authentication=False,
+        )
+        code.save()
+
+        response = self._post_request(self._auth_code_post_data(code=code.code))
+        self.assertEqual(response.status_code, 200)
+        response_dic1 = json.loads(response.content.decode("utf-8"))
+        self.assertIn("access_token", response_dic1)
+        self.assertNotIn("id_token", response_dic1)
+
+        post_data = self._refresh_token_post_data(response_dic1["refresh_token"])
+        response = self._post_request(post_data)
+        self.assertEqual(response.status_code, 200)
+        response_dic2 = json.loads(response.content.decode("utf-8"))
+        self.assertIn("access_token", response_dic2)
+        self.assertNotIn("id_token", response_dic2)
 
     @override_settings(OIDC_IDTOKEN_INCLUDE_CLAIMS=True)
     def do_refresh_token_check(self, scope=None):
