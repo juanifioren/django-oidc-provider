@@ -221,8 +221,9 @@ class TokenEndpoint(object):
             "refresh_token": token.refresh_token,
             "token_type": "bearer",
             "expires_in": settings.get("OIDC_TOKEN_EXPIRE"),
-            "id_token": encode_id_token(id_token_dic, token.client),
         }
+        if id_token_dic:
+            dic["id_token"] = encode_id_token(id_token_dic, token.client)
 
         return dic
 
@@ -251,6 +252,9 @@ class TokenEndpoint(object):
                 at_hash=token.at_hash,
                 request=self.request,
                 scope=token.scope,
+                # auth_time must be the time of the original authentication
+                # (OIDC Core 12.2), not the user's latest login.
+                auth_time=self.token.id_token.get("auth_time"),
             )
         else:
             id_token_dic = {}
@@ -267,8 +271,9 @@ class TokenEndpoint(object):
             "refresh_token": token.refresh_token,
             "token_type": "bearer",
             "expires_in": settings.get("OIDC_TOKEN_EXPIRE"),
-            "id_token": encode_id_token(id_token_dic, self.token.client),
         }
+        if id_token_dic:
+            dic["id_token"] = encode_id_token(id_token_dic, self.token.client)
 
         return dic
 
