@@ -8,6 +8,8 @@ All notable changes to this project will be documented in this file.
 Unreleased
 ==========
 
+* Fixed: Token endpoint transaction now uses the database selected by ``DATABASE_ROUTERS`` instead of always ``default`` (#465).
+
 0.9.0
 =====
 

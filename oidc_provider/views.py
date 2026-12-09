@@ -24,6 +24,7 @@ except ImportError:
 
 from django.contrib.auth import logout as django_user_logout
 from django.core.cache import cache
+from django.db import router
 from django.db import transaction
 from django.http import HttpResponse
 from django.http import JsonResponse
@@ -59,6 +60,7 @@ from oidc_provider.lib.utils.token import client_id_from_id_token
 from oidc_provider.models import Client
 from oidc_provider.models import ResponseType
 from oidc_provider.models import RSAKey
+from oidc_provider.models import Token
 
 logger = logging.getLogger(__name__)
 
@@ -225,7 +227,9 @@ class TokenView(View):
         token = self.token_endpoint_class(request)
 
         try:
-            with transaction.atomic():
+            # Use the database the router selects for writing tokens, so projects that route
+            # oidc_provider models to a non-default database keep working.
+            with transaction.atomic(using=router.db_for_write(Token)):
                 token.validate_params()
                 dic = token.create_response_dic()
 

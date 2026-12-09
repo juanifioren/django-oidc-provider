@@ -22,6 +22,7 @@ from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicNumbers
 from django.core.management import call_command
 from django.db import DatabaseError
+from django.db import transaction
 from django.http import JsonResponse
 from django.test import RequestFactory
 from django.test import TestCase
@@ -47,6 +48,15 @@ from oidc_provider.tests.app.utils import create_fake_user
 from oidc_provider.views import JwksView
 from oidc_provider.views import TokenView
 from oidc_provider.views import userinfo
+
+
+class OIDCProviderRouter:
+    """Routes oidc_provider models to a dedicated (non-default) database alias."""
+
+    def db_for_write(self, model, **hints):
+        if model._meta.app_label == "oidc_provider":
+            return "oidc"
+        return None
 
 
 class TokenTestCase(TestCase):
@@ -307,6 +317,33 @@ class TokenTestCase(TestCase):
         self.assertEqual(response_dic["expires_in"], 720)
         self.assertEqual(id_token["sub"], str(self.user.id))
         self.assertEqual(id_token["aud"], self.client.client_id)
+
+    def test_token_view_transaction_uses_default_database(self):
+        code = self._create_code()
+        post_data = self._auth_code_post_data(code=code.code)
+
+        with patch("oidc_provider.views.transaction.atomic", wraps=transaction.atomic) as atomic:
+            response = self._post_request(post_data)
+
+        self.assertEqual(response.status_code, 200)
+        atomic.assert_called_once_with(using="default")
+
+    @patch("oidc_provider.views.TokenEndpoint.create_response_dic", return_value={})
+    @patch("oidc_provider.views.TokenEndpoint.validate_params")
+    def test_token_view_transaction_respects_database_router(self, *mocks):
+        """
+        The token endpoint transaction must target the database the router
+        selects for oidc_provider models, not always "default".
+        See: https://github.com/juanifioren/django-oidc-provider/issues/465
+        """
+        code = self._create_code()
+        post_data = self._auth_code_post_data(code=code.code)
+
+        with self.settings(DATABASE_ROUTERS=[OIDCProviderRouter()]):
+            with patch("oidc_provider.views.transaction.atomic") as atomic:
+                self._post_request(post_data)
+
+        atomic.assert_called_once_with(using="oidc")
 
     @override_settings(OIDC_TOKEN_EXPIRE=720)
     def test_authorization_code_cant_be_reused(self):
