@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 Unreleased
 ==========
 
+* Added: Document the ``Client.scope`` field in the relying party docs (#460).
 * Removed: Support for Python 3.8 and 3.9 (both end-of-life). ``python_requires`` is now ``>=3.10``.
 * Fixed: Test suite no longer depends on ``six``.
 * Fixed: ``require_consent`` disabled now skips consent for public clients using ``code`` response types too. Reused consent still does not apply to them (#459).
