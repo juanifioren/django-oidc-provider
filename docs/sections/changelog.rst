@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 Unreleased
 ==========
 
+* Changed: Example project updated to Python 3.13 and Django 5.2 (POST logout, Bootstrap 5, current settings).
 * Removed: Support for Python 3.8 and 3.9 (both end-of-life). ``python_requires`` is now ``>=3.10``.
 * Fixed: Test suite no longer depends on ``six``.
 * Fixed: ``require_consent`` disabled now skips consent for public clients using ``code`` response types too. Reused consent still does not apply to them (#459).

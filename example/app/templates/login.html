@@ -4,24 +4,24 @@
 {% block content %}
 
 <div class="row">
-    <div class="col-md-6 col-md-offset-3">
+    <div class="col-md-6 offset-md-3">
         <form method="post" action="{% url 'login' %}">
             {% csrf_token %}
             <input type="hidden" name="next" value="{{ next }}">
             {% if form.errors %}
             <div class="alert alert-danger" role="alert">
-                {% trans 'Your username and password didn\'t match. Please try again.' %}
+                {% trans "Your username and password didn't match. Please try again." %}
             </div>
             {% endif %}
-            <fieldset class="form-group">
-                <input class="form-control form-control-lg" type="text" name="username" placeholder="{% trans 'Username' %}">
-            </fieldset>
-            <fieldset class="form-group">
-                <input class="form-control form-control-lg" type="password" name="password" placeholder="{% trans 'Password' %}">
-            </fieldset>
-            <fieldset class="form-group">
-                <input class="btn btn-primary btn-lg btn-block" type="submit" value="{% trans 'Enter' %}" />
-            </fieldset>
+            <div class="mb-3">
+                <input class="form-control form-control-lg" type="text" name="username" placeholder="{% trans 'Username' %}" autocomplete="username" required>
+            </div>
+            <div class="mb-3">
+                <input class="form-control form-control-lg" type="password" name="password" placeholder="{% trans 'Password' %}" autocomplete="current-password" required>
+            </div>
+            <div class="d-grid">
+                <button class="btn btn-primary btn-lg" type="submit">{% trans 'Enter' %}</button>
+            </div>
         </form>
     </div>
 </div>
