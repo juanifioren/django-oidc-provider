@@ -10,6 +10,7 @@ Unreleased
 
 * Removed: Support for Python 3.8 and 3.9 (both end-of-life). ``python_requires`` is now ``>=3.10``.
 * Fixed: Test suite no longer depends on ``six``.
+* Fixed: Token endpoint transaction now uses the database selected by ``DATABASE_ROUTERS`` instead of always ``default`` (#465).
 
 0.9.0
 =====
