@@ -23,6 +23,12 @@ Properties
 * ``jwt_alg``: Clients can choose which algorithm will be used to sign id_tokens. Values are ``HS256`` and ``RS256``.
 * ``date_created``: Date automatically added when created.
 * ``redirect_uris``: List of redirect URIs.
+* ``scope``: List of scopes the client is allowed to use. It is only checked in these cases (see :ref:`oauth2` and :ref:`tokenintrospection`):
+
+  * ``client_credentials`` and ``password`` grants: requested scopes must be in this list, otherwise ``invalid_scope`` is returned. If no ``scope`` is requested, the token gets all of them. ``client_credentials`` requires it to be non-empty.
+  * Token introspection: it must include ``token_introspection``, and also the token audience when ``OIDC_INTROSPECTION_VALIDATE_AUDIENCE_SCOPE`` is enabled.
+
+  It is **not** checked in the authorization code, implicit or hybrid flows, where the scopes come from the request and the user's consent.
 * ``require_consent``: If disabled, the Server will never ask the user for consent (unless the request uses ``prompt=consent``). This applies to public clients too. Public clients cannot authenticate, so disabling consent for one means any app that can use its ``client_id`` and a registered redirect URI gets authorized without the user being asked (see `RFC 6749 section 10.2 <https://www.rfc-editor.org/rfc/rfc6749#section-10.2>`_). Only disable it for public clients you trust, ideally with ``https`` redirect URIs.
 * ``reuse_consent``: If enabled, the Server will save the user consent given to a specific client, so that user won't be prompted for the same authorization multiple times. For public clients this only applies to the implicit flow (``id_token``, ``id_token token``), because a public client using ``code`` can't prove it is the client the user approved before (`RFC 8252 section 8.6 <https://www.rfc-editor.org/rfc/rfc8252#section-8.6>`_).
 
