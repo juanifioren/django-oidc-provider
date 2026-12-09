@@ -8,6 +8,8 @@ All notable changes to this project will be documented in this file.
 Unreleased
 ==========
 
+* Added: Support for Django 6.0 and 6.1, and Python 3.14.
+* Fixed: ``OIDCProviderConfig.default_auto_field`` is now ``AutoField``, so projects using ``BigAutoField`` (the default since Django 6.0) no longer get pending migrations or ``models.W042`` warnings for this app.
 * Added: Document the ``Client.scope`` field in the relying party docs (#460).
 * Changed: Example project updated to Python 3.13 and Django 5.2 (POST logout, Bootstrap 5, current settings).
 * Removed: Support for Python 3.8 and 3.9 (both end-of-life). ``python_requires`` is now ``>=3.10``.
