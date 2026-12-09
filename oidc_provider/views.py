@@ -120,14 +120,18 @@ class AuthorizeView(View):
                         request.get_full_path(), settings.get("OIDC_LOGIN_URL")
                     )
 
-                if not authorize.client.require_consent and (
-                    authorize.is_client_allowed_to_skip_consent()
+                # Disabling require_consent is an explicit administrative consent decision
+                # (OIDC Core 3.1.2.4), so it applies to public clients too.
+                if (
+                    not authorize.client.require_consent
                     and "consent" not in authorize.params["prompt"]
                 ):
                     return redirect(authorize.create_response_uri())
 
                 if authorize.client.reuse_consent:
-                    # Check if user previously give consent.
+                    # Check if user previously give consent. Public clients can't prove their
+                    # identity, so their consent is not reused for code-based flows
+                    # (RFC 8252 section 8.6).
                     if authorize.client_has_user_consent() and (
                         authorize.is_client_allowed_to_skip_consent()
                         and "consent" not in authorize.params["prompt"]

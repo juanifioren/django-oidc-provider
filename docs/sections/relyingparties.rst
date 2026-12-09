@@ -23,8 +23,8 @@ Properties
 * ``jwt_alg``: Clients can choose which algorithm will be used to sign id_tokens. Values are ``HS256`` and ``RS256``.
 * ``date_created``: Date automatically added when created.
 * ``redirect_uris``: List of redirect URIs.
-* ``require_consent``: If checked, the Server will never ask for consent (only applies to confidential clients).
-* ``reuse_consent``: If enabled, the Server will save the user consent given to a specific client, so that user won't be prompted for the same authorization multiple times.
+* ``require_consent``: If disabled, the Server will never ask the user for consent (unless the request uses ``prompt=consent``). This applies to public clients too. Public clients cannot authenticate, so disabling consent for one means any app that can use its ``client_id`` and a registered redirect URI gets authorized without the user being asked (see `RFC 6749 section 10.2 <https://www.rfc-editor.org/rfc/rfc6749#section-10.2>`_). Only disable it for public clients you trust, ideally with ``https`` redirect URIs.
+* ``reuse_consent``: If enabled, the Server will save the user consent given to a specific client, so that user won't be prompted for the same authorization multiple times. For public clients this only applies to the implicit flow (``id_token``, ``id_token token``), because a public client using ``code`` can't prove it is the client the user approved before (`RFC 8252 section 8.6 <https://www.rfc-editor.org/rfc/rfc8252#section-8.6>`_).
 
 Optional information:
 
