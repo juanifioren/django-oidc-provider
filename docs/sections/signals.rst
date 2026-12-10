@@ -40,14 +40,3 @@ token_issued
 Sent when the token endpoint issues a token, for every grant type.
 
 Arguments: ``request``, ``user`` (``None`` for ``client_credentials``), ``client``, ``scope`` (list) and ``grant_type``.
-
-Logging
-=======
-
-The same two events are also logged at ``INFO`` level by the ``oidc_provider.views`` logger, with the user id, client id, scope and response or grant type. Tokens, codes and secrets are never logged. Enable it in your ``LOGGING`` settings::
-
-    LOGGING = {
-        "version": 1,
-        "handlers": {"console": {"class": "logging.StreamHandler"}},
-        "loggers": {"oidc_provider": {"handlers": ["console"], "level": "INFO"}},
-    }
