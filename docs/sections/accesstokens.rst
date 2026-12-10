@@ -45,8 +45,16 @@ Example response::
 Then you can grab the access token and ask for user data by doing a GET request to the ``/userinfo`` endpoint::
 
     curl -X GET \
-        -H "Cache-Control: no-cache" \
-        "http://localhost:8000/userinfo/?access_token=82b35f3d810f4cf49dd7a52d4b22a594"
+        -H "Authorization: Bearer 82b35f3d810f4cf49dd7a52d4b22a594" \
+        "http://localhost:8000/userinfo/"
+
+The access token can be sent in any of the three ways from `RFC 6750 <https://tools.ietf.org/html/rfc6750#section-2>`_. The provider checks them in this order:
+
+* The ``Authorization: Bearer`` header (recommended).
+* An ``access_token`` parameter in a POST body with ``Content-Type: application/x-www-form-urlencoded``.
+* An ``access_token`` query string parameter. Avoid it if you can: URLs end up in logs and browser history.
+
+The same applies to your own views protected with ``protected_resource_view``.
 
 Expiration and Refresh of Access Tokens
 =======================================
