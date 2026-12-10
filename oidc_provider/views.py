@@ -115,6 +115,12 @@ class AuthorizeView(View):
                     )
 
                 if authorize.is_authentication_age_is_greater_than_max_age():
+                    # prompt=none must not show a login page or end the session
+                    # (OIDC Core 3.1.2.1).
+                    if "none" in authorize.params["prompt"]:
+                        raise AuthorizeError(
+                            authorize.params["redirect_uri"], "login_required", authorize.grant_type
+                        )
                     django_user_logout(request)
                     return redirect_to_login(
                         request.get_full_path(), settings.get("OIDC_LOGIN_URL")
@@ -192,6 +198,16 @@ class AuthorizeView(View):
         try:
             authorize.validate_params()
 
+            if not get_attr_or_callable(request.user, "is_authenticated"):
+                # The session ended on the consent page: log in again, then show it again.
+                params = {
+                    key: value
+                    for key, value in request.POST.items()
+                    if key not in ("csrfmiddlewaretoken", "allow")
+                }
+                next_page = "{0}?{1}".format(request.path, urlencode(params))
+                return redirect_to_login(next_page, settings.get("OIDC_LOGIN_URL"))
+
             if not request.POST.get("allow"):
                 signals.user_decline_consent.send(
                     self.__class__,
@@ -215,6 +231,14 @@ class AuthorizeView(View):
             authorize.set_client_user_consent()
 
             return self.grant(request, authorize)
+
+        except (ClientIdError, RedirectUriError) as error:
+            context = {
+                "error": error.error,
+                "description": error.description,
+            }
+
+            return render(request, OIDC_TEMPLATES["error"], context)
 
         except AuthorizeError as error:
             uri = error.create_uri(authorize.params["redirect_uri"], authorize.params["state"])
