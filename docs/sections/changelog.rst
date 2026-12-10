@@ -9,6 +9,8 @@ Unreleased
 ==========
 
 * Added: Support for Django 6.0 and 6.1, and Python 3.14.
+* Added: ``authorization_granted`` and ``token_issued`` signals, and ``INFO`` logs for successful authorizations and issued tokens (#450).
+* Fixed: Debug logs no longer include client secrets, authorization codes, access tokens or refresh tokens.
 * Changed: All models now use ``BigAutoField`` primary keys, set on ``OIDCProviderConfig`` so they no longer depend on the project's ``DEFAULT_AUTO_FIELD``. This removes the pending migrations and ``models.W042`` warnings seen with ``BigAutoField`` projects (the default since Django 6.0) (#452).
 
   **Upgrade note:** migration ``0028`` changes every ``id`` column, and the ``client_id`` / ``responsetype_id`` columns that reference them, from ``int`` to ``bigint``. On PostgreSQL and MySQL this rewrites the tables and locks them while it runs. ``oidc_provider_token`` and ``oidc_provider_code`` can be large, so consider deleting expired rows first, check the SQL with ``python manage.py sqlmigrate oidc_provider 0028``, and run it in a maintenance window. The migration is reversible.

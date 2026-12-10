@@ -55,11 +55,7 @@ class TokenEndpoint(object):
 
         if self.client.client_type == "confidential":
             if not (self.client.client_secret == self.params["client_secret"]):
-                logger.debug(
-                    "[Token] Invalid client secret: client %s do not have secret %s",
-                    self.client.client_id,
-                    self.client.client_secret,
-                )
+                logger.debug("[Token] Invalid client secret for client %s", self.client.client_id)
                 raise TokenError("invalid_client")
 
         if self.params["grant_type"] == "authorization_code":
@@ -72,10 +68,10 @@ class TokenEndpoint(object):
                     code=self.params["code"]
                 )
             except DatabaseError:
-                logger.debug("[Token] Code cannot be reused: %s", self.params["code"])
+                logger.debug("[Token] Code cannot be reused")
                 raise TokenError("invalid_grant")
             except Code.DoesNotExist:
-                logger.debug("[Token] Code does not exist: %s", self.params["code"])
+                logger.debug("[Token] Code does not exist")
                 raise TokenError("invalid_grant")
 
             if not (self.code.client == self.client) or self.code.has_expired():
@@ -132,9 +128,7 @@ class TokenEndpoint(object):
                 )
 
             except Token.DoesNotExist:
-                logger.debug(
-                    "[Token] Refresh token does not exist: %s", self.params["refresh_token"]
-                )
+                logger.debug("[Token] Refresh token does not exist")
                 raise TokenError("invalid_grant")
         elif self.params["grant_type"] == "client_credentials":
             if not self.client._scope:
@@ -184,6 +178,7 @@ class TokenEndpoint(object):
             client=client,
             scope=scope,
         )
+        self.issued_token = token
 
         return token
 

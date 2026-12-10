@@ -41,10 +41,10 @@ class TokenIntrospectionEndpoint(object):
         try:
             self.token = Token.objects.get(access_token=self.params["token"])
         except Token.DoesNotExist:
-            logger.debug("[Introspection] Token does not exist: %s", self.params["token"])
+            logger.debug("[Introspection] Token does not exist")
             raise TokenIntrospectionError()
         if self.token.has_expired():
-            logger.debug("[Introspection] Token is not valid: %s", self.params["token"])
+            logger.debug("[Introspection] Token has expired")
             raise TokenIntrospectionError()
 
         try:
@@ -65,16 +65,12 @@ class TokenIntrospectionEndpoint(object):
 
         if settings.get("OIDC_INTROSPECTION_VALIDATE_AUDIENCE_SCOPE"):
             if not self.token.id_token:
-                logger.debug(
-                    "[Introspection] Token not an authentication token: %s", self.params["token"]
-                )
+                logger.debug("[Introspection] Token is not an authentication token")
                 raise TokenIntrospectionError()
 
             audience = self.token.id_token.get("aud")
             if not audience:
-                logger.debug(
-                    "[Introspection] No audience found for token: %s", self.params["token"]
-                )
+                logger.debug("[Introspection] No audience found for token")
                 raise TokenIntrospectionError()
 
             if audience not in self.client.scope:
