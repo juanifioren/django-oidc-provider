@@ -57,6 +57,7 @@ from oidc_provider.lib.utils.common import get_site_url
 from oidc_provider.lib.utils.common import redirect
 from oidc_provider.lib.utils.oauth2 import protected_resource_view
 from oidc_provider.lib.utils.token import client_id_from_id_token
+from oidc_provider.lib.utils.token import decode_id_token
 from oidc_provider.models import Client
 from oidc_provider.models import ResponseType
 from oidc_provider.models import RSAKey
@@ -475,57 +476,82 @@ class EndSessionView(View):
         self.client = None
 
         if self.id_token_hint:
-            client_id = client_id_from_id_token(self.id_token_hint)
-            try:
-                self.client = Client.objects.get(client_id=client_id)
+            self.client = self.client_from_id_token_hint(request, self.id_token_hint)
 
-                if self.post_logout_redirect_uri:
-                    if self.post_logout_redirect_uri not in self.client.post_logout_redirect_uris:
-                        return redirect(
-                            reverse("oidc_provider:end-session-prompt")
-                            + "?"
-                            + urlencode(
-                                {
-                                    "client_id": client_id,
-                                }
-                            )
+        if self.client:
+            client_id = self.client.client_id
+            if self.post_logout_redirect_uri:
+                if self.post_logout_redirect_uri not in self.client.post_logout_redirect_uris:
+                    return redirect(
+                        reverse("oidc_provider:end-session-prompt")
+                        + "?"
+                        + urlencode(
+                            {
+                                "client_id": client_id,
+                            }
                         )
-                elif self.client.post_logout_redirect_uris:
-                    self.post_logout_redirect_uri = self.client.post_logout_redirect_uris[0]
-                else:
-                    self.logout_user(
-                        request,
-                        self.id_token_hint,
-                        self.post_logout_redirect_uri,
-                        self.state,
-                        self.client,
                     )
-                    return render(
-                        request, "oidc_provider/end_session_completed.html", {"client": self.client}
-                    )
-
-                if self.state:
-                    uri = urlsplit(self.post_logout_redirect_uri)
-                    query_params = parse_qs(uri.query)
-                    query_params["state"] = self.state
-                    uri = uri._replace(query=urlencode(query_params, doseq=True))
-                    next_page = urlunsplit(uri)
-                else:
-                    next_page = self.post_logout_redirect_uri
-
+            elif self.client.post_logout_redirect_uris:
+                self.post_logout_redirect_uri = self.client.post_logout_redirect_uris[0]
+            else:
                 self.logout_user(
                     request,
                     self.id_token_hint,
                     self.post_logout_redirect_uri,
                     self.state,
                     self.client,
-                    next_page,
                 )
-                return redirect(next_page)
-            except Client.DoesNotExist:
-                pass
+                return render(
+                    request, "oidc_provider/end_session_completed.html", {"client": self.client}
+                )
+
+            if self.state:
+                uri = urlsplit(self.post_logout_redirect_uri)
+                query_params = parse_qs(uri.query)
+                query_params["state"] = self.state
+                uri = uri._replace(query=urlencode(query_params, doseq=True))
+                next_page = urlunsplit(uri)
+            else:
+                next_page = self.post_logout_redirect_uri
+
+            self.logout_user(
+                request,
+                self.id_token_hint,
+                self.post_logout_redirect_uri,
+                self.state,
+                self.client,
+                next_page,
+            )
+            return redirect(next_page)
 
         return redirect(reverse("oidc_provider:end-session-prompt"))
+
+    @staticmethod
+    def client_from_id_token_hint(request, id_token_hint):
+        """
+        Return the client of a valid id_token_hint, or None so the user is asked to
+        confirm the logout. The OP must check it issued the ID Token, and must ask
+        when it doesn't belong to the logged-in user (RP-Initiated Logout 1.0, 2).
+        Expired ID Tokens are accepted.
+        """
+        try:
+            client = Client.objects.get(client_id=client_id_from_id_token(id_token_hint))
+            payload = decode_id_token(id_token_hint, client)
+        except Exception:
+            logger.debug("[EndSession] Invalid id_token_hint")
+            return None
+
+        if payload.get("iss") != get_issuer(request=request):
+            logger.debug("[EndSession] id_token_hint was not issued by this OP")
+            return None
+
+        if get_attr_or_callable(request.user, "is_authenticated"):
+            sub = settings.get("OIDC_IDTOKEN_SUB_GENERATOR", import_str=True)(user=request.user)
+            if payload.get("sub") != sub:
+                logger.debug("[EndSession] id_token_hint belongs to another user")
+                return None
+
+        return client
 
 
 class EndSessionPromptView(TemplateView):

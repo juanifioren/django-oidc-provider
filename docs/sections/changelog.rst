@@ -8,6 +8,8 @@ All notable changes to this project will be documented in this file.
 Unreleased
 ==========
 
+* Fixed: The end session endpoint now verifies ``id_token_hint``: its signature, its issuer, and that it belongs to the logged-in user. Before, any JWT with a known ``client_id`` as ``aud`` logged the user out without the confirmation prompt. Invalid hints now show the prompt; expired ones are still accepted (RP-Initiated Logout 1.0, section 2).
+* Added: Document how to revoke tokens on logout with ``OIDC_AFTER_END_SESSION_HOOK`` (#298).
 * Fixed: Token introspection now describes the access token itself. ``exp`` is the access token's expiry (it was the ID Token's, so tokens showed as expired while still active). Tokens without an ID Token (OAuth2 requests, ``client_credentials``) now include ``sub`` (when they have a user), ``exp``, ``iss`` and ``aud``. ``token_type`` is always included. With ``OIDC_INTROSPECTION_VALIDATE_AUDIENCE_SCOPE``, tokens without an ID Token are checked against their ``client_id`` instead of always being rejected (#324).
 * Added: Document how to revoke a client's access to a user's account, since deleting a ``UserConsent`` doesn't remove its tokens (#326).
 * Fixed: ``prompt=none`` with an expired ``max_age`` now returns ``login_required`` instead of logging the user out and showing the login page (#316).

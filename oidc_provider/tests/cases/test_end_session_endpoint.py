@@ -5,6 +5,8 @@ try:
 except ImportError:
     from urllib.parse import urlencode
 
+import jwt
+from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import TestCase
 
@@ -220,3 +222,45 @@ class EndSessionTestCase(TestCase):
         )
         # End session hook should not be called.
         self.assertFalse(after_end_session_hook.called)
+
+    def _assert_prompted(self, id_token_hint):
+        response = self.client.get(self.url, {"id_token_hint": id_token_hint})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], self.url_prompt)
+        self.assertIn("_auth_user_id", self.client.session)
+
+    def _id_token(self, user=None, client=None, **claims):
+        client = client or self.oidc_client
+        user = user or self.user
+        token = create_token(user, client, [])
+        id_token_dic = create_id_token(token=token, user=user, aud=client.client_id)
+        id_token_dic.update(claims)
+        return encode_id_token(id_token_dic, client)
+
+    def test_forged_id_token_hint_user_prompted(self):
+        # RP-Initiated Logout 1.0 section 2: the OP MUST validate it issued the ID Token.
+        id_token_dic = jwt.decode(self.id_token, options={"verify_signature": False})
+        forged = jwt.encode(id_token_dic, "attacker-key", algorithm="HS256")
+        self._assert_prompted(forged)
+
+    def test_id_token_hint_from_another_issuer_user_prompted(self):
+        self._assert_prompted(self._id_token(iss="https://other-op.example"))
+
+    def test_id_token_hint_of_another_user_user_prompted(self):
+        other_user = get_user_model().objects.create_user("other", "other@example.com", "x")
+        self._assert_prompted(self._id_token(user=other_user))
+
+    def test_malformed_id_token_hint_user_prompted(self):
+        self._assert_prompted("not-a-jwt")
+
+    def test_expired_id_token_hint_is_accepted(self):
+        response = self.client.get(self.url, {"id_token_hint": self._id_token(exp=1)})
+        self.assertEqual(response.headers["Location"], self.url_logout)
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_hs256_id_token_hint_is_verified_with_client_secret(self):
+        self.oidc_client.jwt_alg = "HS256"
+        self.oidc_client.save()
+        response = self.client.get(self.url, {"id_token_hint": self._id_token()})
+        self.assertEqual(response.headers["Location"], self.url_logout)
+        self.assertNotIn("_auth_user_id", self.client.session)
