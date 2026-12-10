@@ -274,6 +274,8 @@ class TokenTestCase(TestCase):
         self.assertEqual(response_dict["token_type"], "bearer")
         self.assertEqual(id_token["sub"], str(self.user.id))
         self.assertEqual(id_token["aud"], self.client.client_id)
+        # There is no authorization request in this grant, so there is no nonce.
+        self.assertNotIn("nonce", id_token)
 
         # Check the scope is honored by checking the claims in the userinfo
         userinfo_response = self._get_userinfo(response_dict["access_token"])

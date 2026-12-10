@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 Unreleased
 ==========
 
+* Fixed: ID Tokens from the password grant no longer contain a bogus ``nonce`` claim (the literal string ``"self.code.nonce"``).
 * Changed: Client secrets are now stored hashed (SHA-256) and checked in constant time. New secrets are generated with ``secrets.token_urlsafe`` and the admin shows them once. HS256 clients keep a plain secret, since it signs their ID Tokens. Thanks @kellielutze for #466 (#462, #463).
 
   **Upgrade note:** nothing breaks: existing plain secrets keep working. Run ``python manage.py hashclientsecrets`` to hash them; it's one-way, so the admin won't show those secrets anymore. Clients created in code should use ``client.set_secret(raw)``.
