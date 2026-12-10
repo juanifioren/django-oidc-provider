@@ -9,6 +9,9 @@ Unreleased
 ==========
 
 * Added: Support for Django 6.0 and 6.1, and Python 3.14.
+* Added: ``OIDC_REFRESH_TOKEN_EXPIRE`` setting to expire refresh tokens after a period without use (#230).
+* Added: ``cleartokens`` management command to delete expired codes and tokens (#60).
+* Added: Indexes on ``Code.expires_at``, ``Token.expires_at`` and ``Token(user, expires_at)`` (#370). On large tables, creating them during migration ``0029`` can take a while.
 * Added: ``authorization_granted`` and ``token_issued`` signals, and ``INFO`` logs for successful authorizations and issued tokens (#450).
 * Fixed: Debug logs no longer include client secrets, authorization codes, access tokens or refresh tokens.
 * Changed: All models now use ``BigAutoField`` primary keys, set on ``OIDCProviderConfig`` so they no longer depend on the project's ``DEFAULT_AUTO_FIELD``. This removes the pending migrations and ``models.W042`` warnings seen with ``BigAutoField`` projects (the default since Django 6.0) (#452).

@@ -216,6 +216,7 @@ class Code(BaseCodeTokenModel):
     class Meta:
         verbose_name = _("Authorization Code")
         verbose_name_plural = _("Authorization Codes")
+        indexes = [models.Index(fields=["expires_at"], name="oidc_code_expires_idx")]
 
     def __str__(self):
         return "{0} - {1}".format(self.client, self.code)
@@ -227,11 +228,18 @@ class Token(BaseCodeTokenModel):
     )
     access_token = models.CharField(max_length=255, unique=True, verbose_name=_("Access Token"))
     refresh_token = models.CharField(max_length=255, unique=True, verbose_name=_("Refresh Token"))
+    refresh_expires_at = models.DateTimeField(
+        null=True, blank=True, verbose_name=_("Refresh Token Expiration Date")
+    )
     _id_token = models.TextField(verbose_name=_("ID Token"))
 
     class Meta:
         verbose_name = _("Token")
         verbose_name_plural = _("Tokens")
+        indexes = [
+            models.Index(fields=["expires_at"], name="oidc_token_expires_idx"),
+            models.Index(fields=["user", "expires_at"], name="oidc_token_user_expires_idx"),
+        ]
 
     @property
     def id_token(self):
@@ -243,6 +251,9 @@ class Token(BaseCodeTokenModel):
 
     def __str__(self):
         return "{0} - {1}".format(self.client, self.access_token)
+
+    def has_refresh_expired(self):
+        return self.refresh_expires_at is not None and timezone.now() >= self.refresh_expires_at
 
     @property
     def at_hash(self):

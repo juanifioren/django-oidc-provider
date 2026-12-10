@@ -1,9 +1,18 @@
+from datetime import timedelta
 from io import StringIO
 
 from django.apps import apps
 from django.core.management import call_command
 from django.db import models
 from django.test import TestCase
+from django.utils import timezone
+
+from oidc_provider.lib.utils.token import create_code
+from oidc_provider.lib.utils.token import create_token
+from oidc_provider.models import Code
+from oidc_provider.models import Token
+from oidc_provider.tests.app.utils import create_fake_client
+from oidc_provider.tests.app.utils import create_fake_user
 
 
 class CommandsTest(TestCase):
@@ -23,3 +32,59 @@ class CommandsTest(TestCase):
         # project's DEFAULT_AUTO_FIELD (#452).
         for model in apps.get_app_config("oidc_provider").get_models():
             self.assertIsInstance(model._meta.pk, models.BigAutoField, model.__name__)
+
+
+class ClearTokensCommandTest(TestCase):
+    def setUp(self):
+        self.user = create_fake_user()
+        self.client = create_fake_client(response_type="code")
+        now = timezone.now()
+        self.past = now - timedelta(minutes=1)
+        self.future = now + timedelta(days=1)
+
+    def _code(self, expires_at):
+        code = create_code(
+            user=self.user, client=self.client, scope=["openid"], nonce="", is_authentication=True
+        )
+        code.expires_at = expires_at
+        code.save()
+        return code
+
+    def _token(self, expires_at, refresh_expires_at):
+        token = create_token(user=self.user, client=self.client, scope=["openid"])
+        token.expires_at = expires_at
+        token.refresh_expires_at = refresh_expires_at
+        token.save()
+        return token
+
+    def _create_rows(self):
+        self.expired_code = self._code(self.past)
+        self.valid_code = self._code(self.future)
+        self.fully_expired = self._token(self.past, self.past)
+        self.refreshable = self._token(self.past, self.future)
+        self.never_expiring_refresh = self._token(self.past, None)
+        self.valid = self._token(self.future, self.future)
+
+    def test_cleartokens(self):
+        self._create_rows()
+        out = StringIO()
+        call_command("cleartokens", "--batch-size", "1", stdout=out)
+
+        self.assertIn("Deleted 1 expired codes.", out.getvalue())
+        self.assertIn("Deleted 1 expired tokens.", out.getvalue())
+        self.assertEqual(list(Code.objects.all()), [self.valid_code])
+        # Tokens whose refresh token can still be used are kept.
+        self.assertEqual(
+            set(Token.objects.all()),
+            {self.refreshable, self.never_expiring_refresh, self.valid},
+        )
+
+    def test_cleartokens_dry_run(self):
+        self._create_rows()
+        out = StringIO()
+        call_command("cleartokens", "--dry-run", stdout=out)
+
+        self.assertIn("Would delete 1 expired codes.", out.getvalue())
+        self.assertIn("Would delete 1 expired tokens.", out.getvalue())
+        self.assertEqual(Code.objects.count(), 2)
+        self.assertEqual(Token.objects.count(), 4)

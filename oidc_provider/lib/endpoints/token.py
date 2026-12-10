@@ -130,6 +130,10 @@ class TokenEndpoint(object):
             except Token.DoesNotExist:
                 logger.debug("[Token] Refresh token does not exist")
                 raise TokenError("invalid_grant")
+
+            if self.token.has_refresh_expired():
+                logger.debug("[Token] Refresh token has expired")
+                raise TokenError("invalid_grant")
         elif self.params["grant_type"] == "client_credentials":
             if not self.client._scope:
                 logger.debug("[Token] Client using client credentials with empty scope")

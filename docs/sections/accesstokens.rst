@@ -63,3 +63,23 @@ The RP application can request a new access token by using the refresh token. Se
         -d "client_secret=37b1c4ff826f8d78bd45e25bad75a2c0" \
         -d "grant_type=refresh_token" \
         -d "refresh_token=0bac2d80d75d46658b0b31d3778039bb"
+
+Each refresh returns a new access token and a new refresh token. The old refresh token can't be used again.
+
+Refresh Token Expiration
+========================
+
+By default refresh tokens never expire. Set ``OIDC_REFRESH_TOKEN_EXPIRE`` to make them expire after a period without use: every refresh issues a new refresh token with a new expiration, so active clients keep working and inactive ones must authenticate again. Setting it is recommended, especially for public clients (`RFC 9700 section 4.14.2 <https://www.rfc-editor.org/rfc/rfc9700.html#section-4.14.2>`_).
+
+Tokens issued before the setting was enabled keep a refresh token without expiration until they are refreshed.
+
+Removing Expired Codes and Tokens
+=================================
+
+Expired authorization codes and tokens stay in the database. Remove them with the ``cleartokens`` management command, for example from a daily cron job::
+
+    $ python manage.py cleartokens
+
+It deletes expired codes, and tokens whose access token and refresh token have both expired. Tokens without a refresh token expiration are never deleted, since their refresh token can still be used. Use ``--dry-run`` to only report how many rows would be deleted, and ``--batch-size`` (default ``1000``) to control how many rows each query deletes.
+
+If you need history (e.g. usage stats), record it with the ``token_issued`` signal (see :ref:`signals`) instead of keeping old rows.

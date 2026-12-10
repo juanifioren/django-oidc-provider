@@ -129,6 +129,14 @@ class DefaultSettings(object):
         return 60 * 60
 
     @property
+    def OIDC_REFRESH_TOKEN_EXPIRE(self):
+        """
+        OPTIONAL. Refresh token expiration after its last use, expressed in seconds.
+        None means refresh tokens never expire.
+        """
+        return None
+
+    @property
     def OIDC_USERINFO(self):
         """
         OPTIONAL. A string with the location of your function.
