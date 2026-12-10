@@ -40,6 +40,7 @@ from oidc_provider.lib.utils.token import encode_id_token
 from oidc_provider.lib.utils.token import get_client_alg_keys
 from oidc_provider.models import RSAKey
 from oidc_provider.models import Token
+from oidc_provider.signals import token_issued
 from oidc_provider.tests.app.utils import FAKE_CODE_CHALLENGE
 from oidc_provider.tests.app.utils import FAKE_CODE_VERIFIER
 from oidc_provider.tests.app.utils import FAKE_NONCE
@@ -448,6 +449,58 @@ class TokenTestCase(TestCase):
 
         self.assertEqual(id_token1["auth_time"], id_token2["auth_time"])
         self.assertEqual(id_token1["auth_time"], int(original_login.timestamp()))
+
+    def test_token_issued_signal(self):
+        """
+        token_issued is sent for every grant that creates a token.
+        See: https://github.com/juanifioren/django-oidc-provider/issues/450
+        """
+        received = []
+
+        def receiver(sender, **kwargs):
+            received.append(kwargs)
+
+        token_issued.connect(receiver)
+        self.addCleanup(token_issued.disconnect, receiver)
+
+        code = self._create_code()
+        with self.assertLogs("oidc_provider.views", "INFO") as logs:
+            response = self._post_request(self._auth_code_post_data(code=code.code))
+        self.assertEqual(len(received), 1)
+        self.assertEqual(received[0]["grant_type"], "authorization_code")
+        self.assertEqual(received[0]["user"], self.user)
+        self.assertEqual(received[0]["client"], self.client)
+        self.assertEqual(received[0]["scope"], TokenTestCase.SCOPE_LIST)
+        self.assertIn("Token issued", logs.output[0])
+
+        refresh_token = json.loads(response.content.decode("utf-8"))["refresh_token"]
+        self._post_request(self._refresh_token_post_data(refresh_token))
+        self.assertEqual(len(received), 2)
+        self.assertEqual(received[1]["grant_type"], "refresh_token")
+
+        # A failed request doesn't send it.
+        self._post_request(self._refresh_token_post_data(refresh_token))
+        self.assertEqual(len(received), 2)
+
+        # Client credentials: no user.
+        self.client.scope = ["scopeone"]
+        self.client.save()
+        self._post_request(self._client_credentials_post_data())
+        self.assertEqual(len(received), 3)
+        self.assertEqual(received[2]["grant_type"], "client_credentials")
+        self.assertIsNone(received[2]["user"])
+
+    def test_debug_logs_do_not_leak_secrets(self):
+        """Failed token requests must not write secrets, codes or tokens to the logs."""
+        with self.assertLogs("oidc_provider", "DEBUG") as logs:
+            post_data = self._auth_code_post_data(code="secret-code-value")
+            post_data["client_secret"] = "wrong-secret"
+            self._post_request(post_data)
+            self._post_request(self._auth_code_post_data(code="secret-code-value"))
+            self._post_request(self._refresh_token_post_data("secret-refresh-value"))
+        output = "\n".join(logs.output)
+        for secret in (self.client.client_secret, "secret-code-value", "secret-refresh-value"):
+            self.assertNotIn(secret, output)
 
     def test_no_id_token_without_authentication(self):
         """

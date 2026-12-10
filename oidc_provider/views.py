@@ -126,7 +126,7 @@ class AuthorizeView(View):
                     not authorize.client.require_consent
                     and "consent" not in authorize.params["prompt"]
                 ):
-                    return redirect(authorize.create_response_uri())
+                    return self.grant(request, authorize)
 
                 if authorize.client.reuse_consent:
                     # Check if user previously give consent. Public clients can't prove their
@@ -136,7 +136,7 @@ class AuthorizeView(View):
                         authorize.is_client_allowed_to_skip_consent()
                         and "consent" not in authorize.params["prompt"]
                     ):
-                        return redirect(authorize.create_response_uri())
+                        return self.grant(request, authorize)
 
                 if "none" in authorize.params["prompt"]:
                     raise AuthorizeError(
@@ -214,14 +214,32 @@ class AuthorizeView(View):
             # Save the user consent given to the client.
             authorize.set_client_user_consent()
 
-            uri = authorize.create_response_uri()
-
-            return redirect(uri)
+            return self.grant(request, authorize)
 
         except AuthorizeError as error:
             uri = error.create_uri(authorize.params["redirect_uri"], authorize.params["state"])
 
             return redirect(uri)
+
+    def grant(self, request, authorize):
+        """Redirect back to the client with the authorization response."""
+        uri = authorize.create_response_uri()
+        logger.info(
+            "[Authorize] Authorization granted: user=%s client=%s response_type=%s scope=%s",
+            request.user.pk,
+            authorize.client.client_id,
+            authorize.params["response_type"],
+            " ".join(authorize.params["scope"]),
+        )
+        signals.authorization_granted.send(
+            self.__class__,
+            request=request,
+            user=request.user,
+            client=authorize.client,
+            scope=authorize.params["scope"],
+            response_type=authorize.params["response_type"],
+        )
+        return redirect(uri)
 
 
 class TokenView(View):
@@ -237,12 +255,33 @@ class TokenView(View):
                 token.validate_params()
                 dic = token.create_response_dic()
 
+            # Custom endpoint classes may not create tokens through create_token().
+            issued = getattr(token, "issued_token", None)
+            if issued is not None:
+                self.token_issued(request, token, issued)
             return self.token_endpoint_class.response(dic)
 
         except TokenError as error:
             return self.token_endpoint_class.response(error.create_dict(), status=400)
         except UserAuthError as error:
             return self.token_endpoint_class.response(error.create_dict(), status=403)
+
+    def token_issued(self, request, endpoint, token):
+        logger.info(
+            "[Token] Token issued: grant_type=%s user=%s client=%s scope=%s",
+            endpoint.params["grant_type"],
+            token.user.pk if token.user else None,
+            token.client.client_id,
+            " ".join(token.scope),
+        )
+        signals.token_issued.send(
+            self.__class__,
+            request=request,
+            user=token.user,
+            client=token.client,
+            scope=token.scope,
+            grant_type=endpoint.params["grant_type"],
+        )
 
 
 @require_http_methods(["GET", "POST", "OPTIONS"])

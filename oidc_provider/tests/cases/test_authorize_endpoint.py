@@ -34,6 +34,7 @@ from oidc_provider.lib.endpoints.authorize import AuthorizeEndpoint
 from oidc_provider.lib.errors import RedirectUriError
 from oidc_provider.lib.utils.authorize import strip_prompt_login
 from oidc_provider.models import UserConsent
+from oidc_provider.signals import authorization_granted
 from oidc_provider.tests.app.utils import FAKE_CODE_CHALLENGE
 from oidc_provider.tests.app.utils import create_fake_client
 from oidc_provider.tests.app.utils import create_fake_user
@@ -382,6 +383,55 @@ class AuthorizationCodeFlowTestCase(TestCase, AuthorizeEndpointMixin):
             url=response["Location"], user=self.user, client=self.client_public_with_no_consent
         )
         self.assertTrue(is_code_ok, msg="Code returned is invalid or missing.")
+
+    def test_authorization_granted_signal(self):
+        """
+        authorization_granted is sent whenever the user is redirected back with a
+        response: after accepting consent and when consent is skipped.
+        See: https://github.com/juanifioren/django-oidc-provider/issues/450
+        """
+        received = []
+
+        def receiver(sender, **kwargs):
+            received.append(kwargs)
+
+        authorization_granted.connect(receiver)
+        self.addCleanup(authorization_granted.disconnect, receiver)
+
+        # Consent skipped: no consent page, so user_accept_consent is not sent.
+        data = {
+            "client_id": self.client_public_with_no_consent.client_id,
+            "response_type": "code",
+            "redirect_uri": self.client_public_with_no_consent.default_redirect_uri,
+            "scope": "openid email",
+            "state": self.state,
+        }
+        with self.assertLogs("oidc_provider.views", "INFO") as logs:
+            self._auth_request("get", data, is_user_authenticated=True)
+        self.assertEqual(len(received), 1)
+        self.assertEqual(received[0]["user"], self.user)
+        self.assertEqual(received[0]["client"], self.client_public_with_no_consent)
+        self.assertEqual(received[0]["scope"], ["openid", "email"])
+        self.assertEqual(received[0]["response_type"], "code")
+        self.assertIn("Authorization granted", logs.output[0])
+
+        # Consent accepted.
+        data = {
+            "client_id": self.client_code.client_id,
+            "redirect_uri": self.client_code.default_redirect_uri,
+            "response_type": "code",
+            "scope": "openid email",
+            "state": self.state,
+            "allow": "Accept",
+        }
+        self._auth_request("post", data, is_user_authenticated=True)
+        self.assertEqual(len(received), 2)
+        self.assertEqual(received[1]["client"], self.client_code)
+
+        # Consent declined: not sent.
+        del data["allow"]
+        self._auth_request("post", data, is_user_authenticated=True)
+        self.assertEqual(len(received), 2)
 
     def test_public_client_auto_approval_prompt_consent_still_asks(self):
         """

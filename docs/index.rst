@@ -38,6 +38,7 @@ Contents:
    sections/tokenintrospection
    sections/settings
    sections/signals
+   sections/logging
    sections/examples
    sections/contribute
    sections/changelog
