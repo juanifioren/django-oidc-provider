@@ -8,6 +8,9 @@ All notable changes to this project will be documented in this file.
 Unreleased
 ==========
 
+* Fixed: The authorize endpoint now checks the client's allowed response types on OAuth2 requests too (without the ``openid`` scope). Before, any client could get a code or an implicit ``token`` through them. A response type the client isn't configured for now returns ``unauthorized_client`` instead of ``invalid_request``, and errors say what's wrong (#368).
+
+  **Upgrade note:** OAuth2 clients requesting a response type their client isn't configured for will now get an error. ``response_type=token`` was only possible this way, so it's now a response type you can enable per client (migration ``0030``).
 * Fixed: ID Tokens from the password grant no longer contain a bogus ``nonce`` claim (the literal string ``"self.code.nonce"``).
 * Changed: Client secrets are now stored hashed (SHA-256) and checked in constant time. New secrets are generated with ``secrets.token_urlsafe`` and the admin shows them once. HS256 clients keep a plain secret, since it signs their ID Tokens. Thanks @kellielutze for #466 (#462, #463).
 

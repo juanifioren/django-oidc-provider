@@ -33,6 +33,8 @@ from oidc_provider import settings
 from oidc_provider.lib.endpoints.authorize import AuthorizeEndpoint
 from oidc_provider.lib.errors import RedirectUriError
 from oidc_provider.lib.utils.authorize import strip_prompt_login
+from oidc_provider.models import Code
+from oidc_provider.models import Token
 from oidc_provider.models import UserConsent
 from oidc_provider.signals import authorization_granted
 from oidc_provider.tests.app.utils import FAKE_CODE_CHALLENGE
@@ -743,6 +745,7 @@ class AuthorizationImplicitFlowTestCase(TestCase, AuthorizeEndpointMixin):
         response = self._auth_request("get", data, is_user_authenticated=True)
 
         self.assertIn("#error=invalid_request", response["Location"])
+        self.assertIn("nonce%20is%20required", response["Location"])
 
     def test_idtoken_token_response(self):
         """
@@ -959,6 +962,81 @@ class AuthorizationHybridFlowTestCase(TestCase, AuthorizeEndpointMixin):
         response = self._auth_request("post", self.data, is_user_authenticated=True)
 
         self.assertIn("expires_in=36000", response["Location"])
+
+
+class ResponseTypeEnforcementTestCase(TestCase, AuthorizeEndpointMixin):
+    """
+    A client only gets the response types it is configured for, with or without
+    the openid scope (RFC 6749 4.1.2.1).
+    """
+
+    def setUp(self):
+        call_command("creatersakey")
+        self.factory = RequestFactory()
+        self.user = create_fake_user()
+
+    def _request(self, client, response_type, scope):
+        client.require_consent = False
+        client.save()
+        data = {
+            "client_id": client.client_id,
+            "redirect_uri": client.default_redirect_uri,
+            "response_type": response_type,
+            "scope": scope,
+            "state": "abc",
+            "nonce": "xyz",
+        }
+        return self._auth_request("get", data, is_user_authenticated=True)["Location"]
+
+    def _assert_unauthorized(self, location, response_type):
+        self.assertIn("error=unauthorized_client", location)
+        self.assertIn(
+            quote("response_type '{0}' is not allowed for this client".format(response_type)),
+            location,
+        )
+        self.assertNotIn("code=", location)
+        self.assertNotIn("access_token=", location)
+
+    def test_response_type_not_allowed_for_client(self):
+        client = create_fake_client(response_type=("code token", "code id_token"))
+        location = self._request(client, "code", "openid email")
+        self._assert_unauthorized(location, "code")
+
+    def test_oauth2_request_cannot_use_implicit_token_on_code_client(self):
+        client = create_fake_client(response_type="code")
+        location = self._request(client, "token", "email")
+        self._assert_unauthorized(location, "token")
+        self.assertFalse(Token.objects.exists())
+
+    def test_oauth2_request_cannot_use_code_on_implicit_client(self):
+        client = create_fake_client(response_type="id_token token")
+        location = self._request(client, "code", "email")
+        self._assert_unauthorized(location, "code")
+        self.assertFalse(Code.objects.exists())
+
+    def test_oauth2_request_with_allowed_response_types(self):
+        location = self._request(create_fake_client(response_type="code"), "code", "email")
+        self.assertIn("code=", location)
+
+        location = self._request(create_fake_client(response_type="token"), "token", "email")
+        self.assertIn("#access_token=", location)
+
+    def test_invalid_code_challenge_method_description(self):
+        client = create_fake_client(response_type="code")
+        client.require_consent = False
+        client.save()
+        data = {
+            "client_id": client.client_id,
+            "redirect_uri": client.default_redirect_uri,
+            "response_type": "code",
+            "scope": "openid email",
+            "state": "abc",
+            "code_challenge": FAKE_CODE_CHALLENGE,
+            "code_challenge_method": "S512",
+        }
+        location = self._auth_request("get", data, is_user_authenticated=True)["Location"]
+        self.assertIn("error=invalid_request", location)
+        self.assertIn(quote("code_challenge_method must be plain or S256"), location)
 
 
 class TestCreateResponseURI(TestCase):
