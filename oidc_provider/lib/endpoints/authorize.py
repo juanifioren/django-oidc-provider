@@ -126,20 +126,40 @@ class AuthorizeEndpoint(object):
 
         # Nonce parameter validation.
         if self.is_authentication and self.grant_type == "implicit" and not self.params["nonce"]:
-            raise AuthorizeError(self.params["redirect_uri"], "invalid_request", self.grant_type)
+            logger.debug("[Authorize] Missing nonce for implicit flow.")
+            raise AuthorizeError(
+                self.params["redirect_uri"],
+                "invalid_request",
+                self.grant_type,
+                description="nonce is required for the implicit flow",
+            )
 
-        # Response type parameter validation.
-        if (
-            self.is_authentication
-            and self.params["response_type"] not in self.client.response_type_values()
-        ):
-            raise AuthorizeError(self.params["redirect_uri"], "invalid_request", self.grant_type)
+        # Response type parameter validation. Applies to OAuth2 requests too, so a
+        # client only gets the flows it is configured for.
+        if self.params["response_type"] not in self.client.response_type_values():
+            logger.debug(
+                "[Authorize] Response type %s not allowed for client %s",
+                self.params["response_type"],
+                self.client.client_id,
+            )
+            raise AuthorizeError(
+                self.params["redirect_uri"],
+                "unauthorized_client",
+                self.grant_type,
+                description="response_type '{0}' is not allowed for this client".format(
+                    self.params["response_type"]
+                ),
+            )
 
         # PKCE validation of the transformation method.
         if self.params["code_challenge"]:
             if self.params["code_challenge_method"] not in ["plain", "S256"]:
+                logger.debug("[Authorize] Invalid code_challenge_method.")
                 raise AuthorizeError(
-                    self.params["redirect_uri"], "invalid_request", self.grant_type
+                    self.params["redirect_uri"],
+                    "invalid_request",
+                    self.grant_type,
+                    description="code_challenge_method must be plain or S256",
                 )
 
     def create_code(self):

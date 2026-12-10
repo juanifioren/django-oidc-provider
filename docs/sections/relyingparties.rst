@@ -19,7 +19,7 @@ Properties
 * ``client_type``: Values are ``confidential`` and ``public``.
 * ``client_id``: Client unique identifier.
 * ``client_secret``: Client secret for confidential applications. Stored hashed, see :ref:`client_secrets`.
-* ``response_types``: The flows and associated ``response_type`` values that can be used by the client.
+* ``response_types``: The flows and associated ``response_type`` values that can be used by the client. Requests with any other ``response_type`` get an ``unauthorized_client`` error, with or without the ``openid`` scope. ``token`` (OAuth2 Implicit Flow) is only for legacy OAuth2 clients; `RFC 9700 <https://www.rfc-editor.org/rfc/rfc9700#section-2.1.2>`_ recommends the code flow instead.
 * ``jwt_alg``: Clients can choose which algorithm will be used to sign id_tokens. Values are ``HS256`` and ``RS256``.
 * ``date_created``: Date automatically added when created.
 * ``redirect_uris``: List of redirect URIs.
