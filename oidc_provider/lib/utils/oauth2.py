@@ -12,20 +12,24 @@ logger = logging.getLogger(__name__)
 
 def extract_access_token(request):
     """
-    Get the access token using Authorization Request Header Field method.
-    Or try getting via GET.
-    See: http://tools.ietf.org/html/rfc6750#section-2.1
+    Get the access token from the Authorization header, a form-encoded body,
+    or the query string, in that order.
+    See: https://tools.ietf.org/html/rfc6750#section-2
 
     Return a string.
     """
     auth_header = request.META.get("HTTP_AUTHORIZATION", "")
 
     if re.compile(r"^[Bb]earer\s{1}.+$").match(auth_header):
-        access_token = auth_header.split()[1]
-    else:
-        access_token = request.GET.get("access_token", "")
+        return auth_header.split()[1]
 
-    return access_token
+    # Form-encoded body: not with GET, and only single-part bodies (RFC 6750, section 2.2).
+    if request.method != "GET" and request.content_type == "application/x-www-form-urlencoded":
+        access_token = request.POST.get("access_token", "")
+        if access_token:
+            return access_token
+
+    return request.GET.get("access_token", "")
 
 
 def extract_client_auth(request):
@@ -81,7 +85,7 @@ def protected_resource_view(scopes=None):
                     raise BearerTokenError("insufficient_scope")
             except BearerTokenError as error:
                 response = HttpResponse(status=error.status)
-                response["WWW-Authenticate"] = 'error="{0}", error_description="{1}"'.format(
+                response["WWW-Authenticate"] = 'Bearer error="{0}", error_description="{1}"'.format(
                     error.code, error.description
                 )
                 return response

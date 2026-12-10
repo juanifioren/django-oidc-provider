@@ -163,3 +163,69 @@ class UserInfoTestCase(TestCase):
         self.assertIn(
             "country", response_dic["address"], msg='"country" claim should be in response.'
         )
+
+    def test_accesstoken_form_encoded_body(self):
+        """
+        The access token can be sent in a form-encoded POST body (RFC 6750, section 2.2).
+        """
+        token = self._create_token()
+
+        request = self.factory.post(
+            reverse("oidc_provider:userinfo"),
+            data=urlencode({"access_token": token.access_token}),
+            content_type="application/x-www-form-urlencoded",
+        )
+        response = userinfo(request)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(json.loads(response.content.decode("utf-8"))["sub"], token.id_token["sub"])
+
+    def test_accesstoken_json_body_is_ignored(self):
+        """
+        Only form-encoded bodies are read: a token in a JSON body is not accepted.
+        """
+        token = self._create_token()
+
+        request = self.factory.post(
+            reverse("oidc_provider:userinfo"),
+            data=json.dumps({"access_token": token.access_token}),
+            content_type="application/json",
+        )
+        response = userinfo(request)
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_accesstoken_multipart_body_is_ignored(self):
+        """
+        Multipart bodies are not accepted, only single-part form-encoded ones.
+        """
+        token = self._create_token()
+
+        request = self.factory.post(
+            reverse("oidc_provider:userinfo"), data={"access_token": token.access_token}
+        )
+        response = userinfo(request)
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_authorization_header_takes_priority_over_body(self):
+        token = self._create_token()
+
+        request = self.factory.post(
+            reverse("oidc_provider:userinfo"),
+            data=urlencode({"access_token": "invalid"}),
+            content_type="application/x-www-form-urlencoded",
+            HTTP_AUTHORIZATION="Bearer " + token.access_token,
+        )
+        response = userinfo(request)
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_www_authenticate_uses_bearer_scheme(self):
+        """
+        Error responses use the Bearer scheme in WWW-Authenticate (RFC 6750, section 3).
+        """
+        response = self._post_request("invalid")
+
+        self.assertEqual(response.status_code, 401)
+        self.assertTrue(response["WWW-Authenticate"].startswith('Bearer error="invalid_token"'))
