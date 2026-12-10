@@ -632,6 +632,75 @@ class AuthorizationCodeFlowTestCase(TestCase, AuthorizeEndpointMixin):
         self.assertIn(settings.get("OIDC_LOGIN_URL"), response["Location"])
         logout_patched.assert_called_once()
 
+    @patch("oidc_provider.views.django_user_logout")
+    @freeze_time("2024-01-20 00:00:00", tz_offset=0, as_kwarg="frozen_time")
+    def test_max_age_with_prompt_none_returns_login_required(self, logout_patched, frozen_time):
+        """
+        With prompt=none the OP must not show a login page, so an expired max_age
+        returns login_required and keeps the session (OIDC Core 3.1.2.1).
+        """
+        self.user.last_login = datetime.now()
+        self.user.save()
+
+        frozen_time.move_to("2024-01-20 00:15:00")
+
+        data = {
+            "client_id": self.client_code.client_id,
+            "response_type": "code",
+            "redirect_uri": self.client_code.default_redirect_uri,
+            "scope": "openid email",
+            "state": self.state,
+            "max_age": "600",
+            "prompt": "none",
+        }
+
+        response = self._auth_request("get", data, is_user_authenticated=True)
+
+        self.assertIn("error=login_required", response["Location"])
+        self.assertTrue(response["Location"].startswith(self.client_code.default_redirect_uri))
+        logout_patched.assert_not_called()
+
+    def test_post_with_invalid_client_or_redirect_uri_renders_error_page(self):
+        base = {
+            "client_id": self.client_code.client_id,
+            "redirect_uri": self.client_code.default_redirect_uri,
+            "response_type": "code",
+            "scope": "openid email",
+            "state": self.state,
+            "allow": "Accept",
+        }
+        for override in ({"client_id": "unknown"}, {"redirect_uri": "http://evil.example/"}):
+            response = self._auth_request("post", {**base, **override}, is_user_authenticated=True)
+            self.assertEqual(response.status_code, 200, override)
+            self.assertNotIn("Location", response)
+
+    def test_post_without_session_redirects_to_login(self):
+        """
+        If the session ends on the consent page, Accept sends the user to log in
+        and then back to the consent page with the same parameters.
+        """
+        data = {
+            "client_id": self.client_code.client_id,
+            "redirect_uri": self.client_code.default_redirect_uri,
+            "response_type": "code",
+            "scope": "openid email",
+            "state": self.state,
+            "csrfmiddlewaretoken": "x",
+            "allow": "Accept",
+        }
+
+        response = self._auth_request("post", data)
+
+        location = response["Location"]
+        self.assertTrue(location.startswith(settings.get("OIDC_LOGIN_URL")))
+        next_page = parse_qs(urlsplit(location).query)["next"][0]
+        params = parse_qs(urlsplit(next_page).query)
+        self.assertEqual(params["client_id"], [self.client_code.client_id])
+        self.assertEqual(params["state"], [self.state])
+        self.assertNotIn("allow", params)
+        self.assertNotIn("csrfmiddlewaretoken", params)
+        self.assertFalse(UserConsent.objects.exists())
+
     @freeze_time("2024-01-20 00:00:00", tz_offset=0, as_kwarg="frozen_time")
     @patch("oidc_provider.views.render")
     @patch("oidc_provider.views.django_user_logout")
