@@ -50,7 +50,7 @@ The standard defines that the logout flow should be interrupted to prompt the us
 
 We enforce this behavior by displaying a logout consent prompt if it detects any of the following conditions:
 
-* If ``id_token_hint`` is not present or is invalid (we could not validate the client from it).
+* If ``id_token_hint`` is not present or is invalid: not signed by this OP (or the client's secret for HS256), issued by another issuer, or belonging to a different user than the one logged in. Expired ID Tokens are accepted, as the `spec <https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout>`_ recommends.
 * If ``post_logout_redirect_uri`` is not registered in the list of "Post Logout Redirect URIs".
 
 If the user confirms the logout request, we continue the logout flow. To modify the logout consent template create your own ``oidc_provider/end_session_prompt.html``.
@@ -62,6 +62,24 @@ In some cases, there may be no valid redirect URI for the user after logging out
 On the other hand, if the session remains active for any reason, the ``oidc_provider/end_session_failed.html`` template will be used.
 
 Both templates will receive the ``{{ client }}`` variable in their context.
+
+**Revoking tokens on logout**
+
+Logging out ends the user's session at the OP, so the next authorization request asks them to log in again. Tokens already issued keep working until they expire. To revoke them, use the ``OIDC_AFTER_END_SESSION_HOOK`` :ref:`setting <settings>`. It runs before the user is logged out, so ``request.user`` is still available::
+
+    # settings.py
+    OIDC_AFTER_END_SESSION_HOOK = "myapp.hooks.revoke_tokens_on_logout"
+
+    # myapp/hooks.py
+    from oidc_provider.models import Token
+
+    def revoke_tokens_on_logout(request, client=None, **kwargs):
+        if request.user.is_authenticated and client:
+            # Only the tokens of the client that logged out. Drop the client filter
+            # to log the user out of every client.
+            Token.objects.filter(user=request.user, client=client).delete()
+
+``client`` is only set when the logout request had a valid ``id_token_hint``.
 
 Example RP iframe
 =================
