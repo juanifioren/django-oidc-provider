@@ -197,6 +197,13 @@ OPTIONAL. ``int``. Token object (access token) expiration after being created.
 
 Expressed in seconds. Default is ``1 hour``.
 
+OIDC_REFRESH_TOKEN_EXPIRE
+=========================
+
+OPTIONAL. ``int``. Refresh token expiration after its last use. Every refresh issues a new refresh token with a new expiration, so refresh tokens expire after this period of inactivity. See :ref:`accesstokens`.
+
+Expressed in seconds. Default is ``None`` (refresh tokens never expire).
+
 OIDC_USERINFO
 =============
 

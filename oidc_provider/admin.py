@@ -107,6 +107,7 @@ class CodeAdmin(admin.ModelAdmin):
 @admin.register(Token)
 class TokenAdmin(admin.ModelAdmin):
     raw_id_fields = ["user"]
+    list_display = ["__str__", "user", "expires_at", "refresh_expires_at"]
 
     def has_add_permission(self, request):
         return False

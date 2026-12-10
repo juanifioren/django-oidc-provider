@@ -149,7 +149,13 @@ def create_token(user, client, scope, id_token_dic=None):
         token.id_token = id_token_dic
 
     token.refresh_token = uuid.uuid4().hex
-    token.expires_at = timezone.now() + timedelta(seconds=settings.get("OIDC_TOKEN_EXPIRE"))
+    now = timezone.now()
+    token.expires_at = now + timedelta(seconds=settings.get("OIDC_TOKEN_EXPIRE"))
+    # Every refresh issues a new token, so this expires refresh tokens after a period
+    # of inactivity (RFC 9700 section 4.14.2).
+    refresh_expire = settings.get("OIDC_REFRESH_TOKEN_EXPIRE")
+    if refresh_expire is not None:
+        token.refresh_expires_at = now + timedelta(seconds=refresh_expire)
     token.scope = scope
 
     return token

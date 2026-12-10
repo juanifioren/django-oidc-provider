@@ -450,6 +450,44 @@ class TokenTestCase(TestCase):
         self.assertEqual(id_token1["auth_time"], id_token2["auth_time"])
         self.assertEqual(id_token1["auth_time"], int(original_login.timestamp()))
 
+    @override_settings(OIDC_REFRESH_TOKEN_EXPIRE=3600)
+    def test_refresh_token_expiration(self):
+        """
+        With OIDC_REFRESH_TOKEN_EXPIRE, refresh tokens expire after a period without
+        use, and every refresh issues a token with a new expiration (RFC 9700 4.14.2).
+        """
+        code = self._create_code()
+        response = self._post_request(self._auth_code_post_data(code=code.code))
+        refresh_token = json.loads(response.content.decode("utf-8"))["refresh_token"]
+        token = Token.objects.get(refresh_token=refresh_token)
+        self.assertAlmostEqual(
+            token.refresh_expires_at,
+            timezone.now() + timedelta(seconds=3600),
+            delta=timedelta(seconds=10),
+        )
+
+        # Used before it expires: a new token with a new expiration is issued.
+        token.refresh_expires_at = timezone.now() + timedelta(seconds=5)
+        token.save()
+        response = self._post_request(self._refresh_token_post_data(refresh_token))
+        self.assertEqual(response.status_code, 200)
+        refresh_token = json.loads(response.content.decode("utf-8"))["refresh_token"]
+        new_token = Token.objects.get(refresh_token=refresh_token)
+        self.assertGreater(new_token.refresh_expires_at, token.refresh_expires_at)
+
+        # Expired: rejected.
+        new_token.refresh_expires_at = timezone.now() - timedelta(seconds=1)
+        new_token.save()
+        response = self._post_request(self._refresh_token_post_data(refresh_token))
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(json.loads(response.content.decode("utf-8"))["error"], "invalid_grant")
+
+    def test_refresh_token_does_not_expire_by_default(self):
+        code = self._create_code()
+        response = self._post_request(self._auth_code_post_data(code=code.code))
+        refresh_token = json.loads(response.content.decode("utf-8"))["refresh_token"]
+        self.assertIsNone(Token.objects.get(refresh_token=refresh_token).refresh_expires_at)
+
     def test_token_issued_signal(self):
         """
         token_issued is sent for every grant that creates a token.
