@@ -1,6 +1,11 @@
+from django.contrib import admin
 from django.contrib.auth import get_user_model
+from django.contrib.messages import get_messages
+from django.contrib.messages.storage.fallback import FallbackStorage
+from django.test import RequestFactory
 from django.test import TestCase
 
+from oidc_provider.admin import ClientAdmin
 from oidc_provider.admin import ClientForm
 from oidc_provider.models import Client
 from oidc_provider.models import ResponseType
@@ -96,3 +101,103 @@ class ClientFormTest(TestCase):
         # Should return sanitized client_id
         client_id = form.clean_client_id()
         self.assertEqual(client_id, "clienttest")  # Control characters removed
+
+
+class ClientFormSecretTest(TestCase):
+    def setUp(self):
+        self.user = create_fake_user()
+        self.code_response_type, _ = ResponseType.objects.get_or_create(
+            value="code", defaults={"description": "code (Authorization Code Flow)"}
+        )
+
+    def _form(self, instance=None, **data):
+        form_data = {
+            "name": "Test Client",
+            "client_type": "confidential",
+            "jwt_alg": "RS256",
+            "response_types": [self.code_response_type.pk],
+            "_redirect_uris": "http://example.com/callback",
+        }
+        form_data.update(data)
+        return ClientForm(data=form_data, instance=instance)
+
+    def test_new_confidential_client_gets_hashed_secret(self):
+        form = self._form()
+        self.assertTrue(form.is_valid(), form.errors)
+        client = form.save()
+        self.assertTrue(client.has_hashed_secret)
+        self.assertGreaterEqual(len(form.new_secret), 43)
+        self.assertNotIn(form.new_secret, client.client_secret)
+        self.assertTrue(client.check_secret(form.new_secret))
+
+    def test_new_hs256_client_keeps_plain_secret(self):
+        form = self._form(jwt_alg="HS256")
+        self.assertTrue(form.is_valid(), form.errors)
+        client = form.save()
+        self.assertFalse(client.has_hashed_secret)
+        self.assertEqual(client.client_secret, form.new_secret)
+
+    def test_new_public_client_has_no_secret(self):
+        form = self._form(client_type="public")
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.save().client_secret, "")
+
+    def test_existing_plain_secret_is_kept(self):
+        client = Client.objects.create(name="Old", client_id="111111", client_secret="old-plain")
+        form = self._form(instance=client, name="Renamed")
+        self.assertTrue(form.is_valid(), form.errors)
+        client = form.save()
+        self.assertEqual(client.client_secret, "old-plain")
+        self.assertEqual(form.new_secret, "")
+
+    def test_switching_hashed_client_to_hs256_is_refused(self):
+        client = Client.objects.create(name="Hashed", client_id="222222")
+        client.set_secret("raw-secret")
+        client.save()
+        form = self._form(instance=client, jwt_alg="HS256")
+        self.assertFalse(form.is_valid())
+        self.assertIn("jwt_alg", form.errors)
+
+    def test_regenerate_secret_by_saving_as_public_then_confidential(self):
+        client = Client.objects.create(name="Hashed", client_id="333333")
+        client.set_secret("raw-secret")
+        client.save()
+        form = self._form(instance=client, client_type="public")
+        self.assertTrue(form.is_valid(), form.errors)
+        client = form.save()
+        self.assertEqual(client.client_secret, "")
+
+        # Switching back to confidential can also move the client to HS256.
+        form = self._form(instance=client, jwt_alg="HS256")
+        self.assertTrue(form.is_valid(), form.errors)
+        client = form.save()
+        self.assertEqual(client.client_secret, form.new_secret)
+        self.assertFalse(client.check_secret("raw-secret"))
+
+    def _request(self):
+        request = RequestFactory().post("/")
+        request.user = self.user
+        request.session = {}
+        request._messages = FallbackStorage(request)
+        return request
+
+    def test_admin_shows_new_secret_once(self):
+        request = self._request()
+        model_admin = ClientAdmin(Client, admin.site)
+
+        form = self._form()
+        self.assertTrue(form.is_valid(), form.errors)
+        model_admin.save_model(request, form.save(commit=False), form, change=False)
+        messages = [str(m) for m in get_messages(request)]
+        self.assertEqual(len(messages), 1)
+        self.assertIn(form.new_secret, messages[0])
+
+        # Editing the client later doesn't show (or change) the secret.
+        client = Client.objects.get(name="Test Client")
+        request = self._request()
+        form = self._form(instance=client, name="Renamed")
+        self.assertTrue(form.is_valid(), form.errors)
+        model_admin.save_model(request, form.save(commit=False), form, change=True)
+        self.assertEqual(len(list(get_messages(request))), 0)
+        client.refresh_from_db()
+        self.assertTrue(client.has_hashed_secret)

@@ -321,6 +321,30 @@ class TokenTestCase(TestCase):
         self.assertEqual(id_token["sub"], str(self.user.id))
         self.assertEqual(id_token["aud"], self.client.client_id)
 
+    def test_authorization_code_with_hashed_client_secret(self):
+        self.client.set_secret("raw-secret")
+        self.client.save()
+        self.assertTrue(self.client.client_secret.startswith("sha256$"))
+
+        post_data = self._auth_code_post_data(code=self._create_code().code)
+        post_data["client_secret"] = "raw-secret"
+        response = self._post_request(post_data)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("access_token", json.loads(response.content.decode("utf-8")))
+
+    def test_hashed_client_secret_rejects_wrong_secret_and_the_hash_itself(self):
+        self.client.set_secret("raw-secret")
+        self.client.save()
+
+        for secret in ("wrong-secret", self.client.client_secret, ""):
+            post_data = self._auth_code_post_data(code=self._create_code().code)
+            post_data["client_secret"] = secret
+            response = self._post_request(post_data)
+            self.assertEqual(response.status_code, 400, secret)
+            self.assertEqual(
+                json.loads(response.content.decode("utf-8"))["error"], "invalid_client"
+            )
+
     def test_token_view_transaction_uses_default_database(self):
         code = self._create_code()
         post_data = self._auth_code_post_data(code=code.code)

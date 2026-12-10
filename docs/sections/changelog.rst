@@ -8,6 +8,9 @@ All notable changes to this project will be documented in this file.
 Unreleased
 ==========
 
+* Changed: Client secrets are now stored hashed (SHA-256) and checked in constant time. New secrets are generated with ``secrets.token_urlsafe`` and the admin shows them once. HS256 clients keep a plain secret, since it signs their ID Tokens. Thanks @kellielutze for #466 (#462, #463).
+
+  **Upgrade note:** nothing breaks: existing plain secrets keep working. Run ``python manage.py hashclientsecrets`` to hash them; it's one-way, so the admin won't show those secrets anymore. Clients created in code should use ``client.set_secret(raw)``.
 * Added: Support for Django 6.0 and 6.1, and Python 3.14.
 * Added: ``OIDC_REFRESH_TOKEN_EXPIRE`` setting to expire refresh tokens after a period without use (#230).
 * Added: ``cleartokens`` management command to delete expired codes and tokens (#60).

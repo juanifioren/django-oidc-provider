@@ -143,3 +143,13 @@ class IntrospectionTestCase(TestCase):
     def test_enable_scope(self):
         response = self._make_request()
         self._assert_active(response, scope="openid email")
+
+    def test_hashed_client_secret(self):
+        self.resource.set_secret("raw-secret")
+        self.resource.save()
+        self._assert_active(self._make_request(client_secret="raw-secret"))
+        self._assert_inactive(self._make_request(client_secret="wrong-secret"))
+        self._assert_inactive(self._make_request(client_secret=self.resource.client_secret))
+
+    def test_wrong_plain_client_secret_returns_inactive(self):
+        self._assert_inactive(self._make_request(client_secret="wrong-secret"))
