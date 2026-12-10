@@ -4,6 +4,7 @@ from django.http import JsonResponse
 
 from oidc_provider import settings
 from oidc_provider.lib.errors import TokenIntrospectionError
+from oidc_provider.lib.utils.common import get_issuer
 from oidc_provider.lib.utils.common import run_processing_hook
 from oidc_provider.lib.utils.oauth2 import extract_client_auth
 from oidc_provider.lib.utils.sanitization import sanitize_client_id
@@ -67,15 +68,7 @@ class TokenIntrospectionEndpoint(object):
         self.id_token = self.token.id_token
 
         if settings.get("OIDC_INTROSPECTION_VALIDATE_AUDIENCE_SCOPE"):
-            if not self.token.id_token:
-                logger.debug("[Introspection] Token is not an authentication token")
-                raise TokenIntrospectionError()
-
-            audience = self.token.id_token.get("aud")
-            if not audience:
-                logger.debug("[Introspection] No audience found for token")
-                raise TokenIntrospectionError()
-
+            audience = self.audience
             if audience not in self.client.scope:
                 logger.debug(
                     "[Introspection] Client %s does not audience scope %s",
@@ -84,13 +77,35 @@ class TokenIntrospectionEndpoint(object):
                 )
                 raise TokenIntrospectionError()
 
+    @property
+    def audience(self):
+        # The ID Token's aud when there is one, otherwise the client the token was issued to.
+        return (self.id_token or {}).get("aud") or self.token.client.client_id
+
     def create_response_dic(self):
-        response_dic = {}
-        if self.id_token:
-            for k in ("aud", "sub", "exp", "iat", "iss"):
-                response_dic[k] = self.id_token[k]
-        response_dic["active"] = True
-        response_dic["client_id"] = self.token.client.client_id
+        """
+        Describe the access token itself (RFC 7662 2.2), so tokens without an ID Token
+        (OAuth2 requests, client_credentials) get the same metadata.
+        """
+        id_token = self.id_token or {}
+        response_dic = {
+            "active": True,
+            "client_id": self.token.client.client_id,
+            "token_type": "bearer",
+            "exp": int(self.token.expires_at.timestamp()),
+            "iss": id_token.get("iss") or get_issuer(request=self.request),
+            "aud": self.audience,
+        }
+        # Tokens from client_credentials have no user, so no sub.
+        if id_token.get("sub"):
+            response_dic["sub"] = id_token["sub"]
+        elif self.token.user is not None:
+            response_dic["sub"] = settings.get("OIDC_IDTOKEN_SUB_GENERATOR", import_str=True)(
+                user=self.token.user
+            )
+        # The token model doesn't store when it was issued; the ID Token does.
+        if id_token.get("iat"):
+            response_dic["iat"] = id_token["iat"]
         if settings.get("OIDC_INTROSPECTION_RESPONSE_SCOPE_ENABLE"):
             response_dic["scope"] = " ".join(self.token.scope)
         response_dic = run_processing_hook(
