@@ -223,6 +223,39 @@ class EndSessionTestCase(TestCase):
         # End session hook should not be called.
         self.assertFalse(after_end_session_hook.called)
 
+    def test_custom_scheme_post_logout_redirect_uri(self):
+        """
+        Native apps use custom URI schemes, which Django's HttpResponseRedirect
+        rejects with DisallowedRedirect (#273).
+        """
+        native_uri = "com.example.app:/logged-out"
+        self.oidc_client.post_logout_redirect_uris = [native_uri]
+        self.oidc_client.save()
+        prompt_url = self.url_prompt + "?" + urlencode({"client_id": self.oidc_client.client_id})
+
+        # Prompt POST, user allows the logout.
+        response = self.client.post(prompt_url, {"allow": "Anything"})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], native_uri)
+
+        # Prompt GET, user already logged out.
+        response = self.client.get(prompt_url)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], native_uri)
+
+        # End session with id_token_hint and state.
+        self.client.force_login(self.user)
+        response = self.client.get(
+            self.url,
+            {
+                "id_token_hint": self.id_token,
+                "post_logout_redirect_uri": native_uri,
+                "state": "ABCDE",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.headers["Location"], native_uri + "?state=ABCDE")
+
     def _assert_prompted(self, id_token_hint):
         response = self.client.get(self.url, {"id_token_hint": id_token_hint})
         self.assertEqual(response.status_code, 302)
