@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 Unreleased
 ==========
 
+* Added: Document how to revoke a client's access to a user's account, since deleting a ``UserConsent`` doesn't remove its tokens (#326).
 * Fixed: ``prompt=none`` with an expired ``max_age`` now returns ``login_required`` instead of logging the user out and showing the login page (#316).
 * Fixed: Posting the consent form with an invalid ``client_id`` or ``redirect_uri`` renders the error page instead of failing with a 500, and posting it after the session ended sends the user to log in again.
 * Fixed: The authorize endpoint now checks the client's allowed response types on OAuth2 requests too (without the ``openid`` scope). Before, any client could get a code or an implicit ``token`` through them. A response type the client isn't configured for now returns ``unauthorized_client`` instead of ``invalid_request``, and errors say what's wrong (#368).

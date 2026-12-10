@@ -20,3 +20,14 @@ Properties
 * ``expires_at``: Expiration date of the consent.
 * ``scope``: Scopes authorized.
 * ``date_given``: Date of the authorization.
+
+
+Revoking Access
+===============
+
+Deleting a ``UserConsent`` only means the user will be asked for consent again. Tokens and codes already issued to the client keep working until they expire. To revoke a client's access, delete them too::
+
+    >>> from oidc_provider.models import Code, Token, UserConsent
+    >>> UserConsent.objects.filter(user=user, client=client).delete()
+    >>> Token.objects.filter(user=user, client=client).delete()
+    >>> Code.objects.filter(user=user, client=client).delete()
