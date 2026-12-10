@@ -62,10 +62,6 @@ DATABASES = {
     }
 }
 
-# oidc_provider models use AutoField primary keys. Setting it explicitly silences the
-# models.W042 warning without generating new migrations.
-DEFAULT_AUTO_FIELD = "django.db.models.AutoField"
-
 # Internationalization
 
 LANGUAGE_CODE = "en-us"

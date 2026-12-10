@@ -9,7 +9,9 @@ Unreleased
 ==========
 
 * Added: Support for Django 6.0 and 6.1, and Python 3.14.
-* Fixed: ``OIDCProviderConfig.default_auto_field`` is now ``AutoField``, so projects using ``BigAutoField`` (the default since Django 6.0) no longer get pending migrations or ``models.W042`` warnings for this app.
+* Changed: All models now use ``BigAutoField`` primary keys, set on ``OIDCProviderConfig`` so they no longer depend on the project's ``DEFAULT_AUTO_FIELD``. This removes the pending migrations and ``models.W042`` warnings seen with ``BigAutoField`` projects (the default since Django 6.0) (#452).
+
+  **Upgrade note:** migration ``0028`` changes every ``id`` column, and the ``client_id`` / ``responsetype_id`` columns that reference them, from ``int`` to ``bigint``. On PostgreSQL and MySQL this rewrites the tables and locks them while it runs. ``oidc_provider_token`` and ``oidc_provider_code`` can be large, so consider deleting expired rows first, check the SQL with ``python manage.py sqlmigrate oidc_provider 0028``, and run it in a maintenance window. The migration is reversible.
 * Added: Document the ``Client.scope`` field in the relying party docs (#460).
 * Changed: Example project updated to Python 3.13 and Django 5.2 (POST logout, Bootstrap 5, current settings).
 * Removed: Support for Python 3.8 and 3.9 (both end-of-life). ``python_requires`` is now ``>=3.10``.
