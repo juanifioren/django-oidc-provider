@@ -13,7 +13,7 @@ In order to enable this feature, some configurations must be performed in the ``
 
 If ``OIDC_INTROSPECTION_VALIDATE_AUDIENCE_SCOPE`` is set to ``True`` then:
 
-- The ``client_id`` must be added to the client's scope.
+- The ``client_id`` of the client the token was issued to must be added to the client's scope.
 
 Introspection Endpoint
 ======================
@@ -37,14 +37,23 @@ Example request::
 Example Response::
 
         {
+            "active": true,
+            "client_id": "480546",
+            "token_type": "bearer",
+            "exp": 1538974676,
+            "iss": "http://localhost:8000",
             "aud": "480546",
             "sub": "1",
-            "exp": 1538971676,
-            "iat": 1538971076,
-            "iss": "http://localhost:8000",
-            "active": true,
-            "client_id": "480546"
+            "iat": 1538971076
         }
+
+The response describes the access token (`RFC 7662 <https://www.rfc-editor.org/rfc/rfc7662#section-2.2>`_):
+
+* ``exp``: when the access token expires.
+* ``sub``: the user the token belongs to, same value as in the ID Token. Missing for ``client_credentials`` tokens, which belong to the client itself.
+* ``aud``: the ID Token audience, or the ``client_id`` for tokens without an ID Token.
+* ``iat``: only for tokens with an ID Token (requested with the ``openid`` scope).
+* ``scope``: only if ``OIDC_INTROSPECTION_RESPONSE_SCOPE_ENABLE`` is ``True``.
 
 Introspection Endpoint Errors
 =============================

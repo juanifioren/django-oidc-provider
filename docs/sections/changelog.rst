@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 Unreleased
 ==========
 
+* Fixed: Token introspection now describes the access token itself. ``exp`` is the access token's expiry (it was the ID Token's, so tokens showed as expired while still active). Tokens without an ID Token (OAuth2 requests, ``client_credentials``) now include ``sub`` (when they have a user), ``exp``, ``iss`` and ``aud``. ``token_type`` is always included. With ``OIDC_INTROSPECTION_VALIDATE_AUDIENCE_SCOPE``, tokens without an ID Token are checked against their ``client_id`` instead of always being rejected (#324).
 * Added: Document how to revoke a client's access to a user's account, since deleting a ``UserConsent`` doesn't remove its tokens (#326).
 * Fixed: ``prompt=none`` with an expired ``max_age`` now returns ``login_required`` instead of logging the user out and showing the login page (#316).
 * Fixed: Posting the consent form with an invalid ``client_id`` or ``redirect_uri`` renders the error page instead of failing with a 500, and posting it after the session ended sends the user to log in again.

@@ -1,3 +1,4 @@
+import json
 import random
 import time
 from unittest.mock import patch
@@ -57,8 +58,10 @@ class IntrospectionTestCase(TestCase):
             "client_id": self.client.client_id,
             "sub": str(self.user.pk),
             "iat": int(self.now),
-            "exp": int(self.now + 600),
+            # The access token's expiry, not the ID Token's.
+            "exp": int(self.token.expires_at.timestamp()),
             "iss": "http://localhost:8000/openid",
+            "token_type": "bearer",
         }
         expected_content.update(kwargs)
         self.assertJSONEqual(force_str(response.content), expected_content)
@@ -136,8 +139,55 @@ class IntrospectionTestCase(TestCase):
             {
                 "active": True,
                 "client_id": self.client.client_id,
+                "aud": self.client.client_id,
+                "sub": str(self.user.pk),
+                "exp": int(self.token.expires_at.timestamp()),
+                "iss": "http://localhost:8000/openid",
+                "token_type": "bearer",
             },
         )
+
+    def test_exp_is_access_token_expiry_not_id_token_expiry(self):
+        self.token.expires_at = timezone.now() + timezone.timedelta(hours=1)
+        self.token.save()
+        content = json.loads(force_str(self._make_request().content))
+        self.assertEqual(content["exp"], int(self.token.expires_at.timestamp()))
+        self.assertNotEqual(content["exp"], self.token.id_token["exp"])
+
+    def test_oauth2_user_token_without_id_token(self):
+        # Tokens from requests without the openid scope have no ID Token, but still
+        # belong to a user.
+        self.token.id_token = {}
+        self.token.save()
+        self.resource.scope = ["token_introspection", self.client.client_id]
+        self.resource.save()
+        content = json.loads(force_str(self._make_request().content))
+        self.assertTrue(content["active"])
+        self.assertEqual(content["sub"], str(self.user.pk))
+        self.assertEqual(content["aud"], self.client.client_id)
+        self.assertEqual(content["exp"], int(self.token.expires_at.timestamp()))
+        self.assertNotIn("iat", content)
+
+    def test_client_credentials_token_has_no_sub(self):
+        self.token.user = None
+        self.token.id_token = {}
+        self.token.save()
+        self.resource.scope = ["token_introspection", self.client.client_id]
+        self.resource.save()
+        content = json.loads(force_str(self._make_request().content))
+        self.assertTrue(content["active"])
+        self.assertEqual(content["client_id"], self.client.client_id)
+        self.assertNotIn("sub", content)
+
+    def test_audience_validation_without_id_token_uses_client_id(self):
+        self.token.id_token = {}
+        self.token.save()
+        # The resource only knows the ID Token audience, not this client.
+        self._assert_inactive(self._make_request())
+
+        self.resource.scope = ["token_introspection", self.client.client_id]
+        self.resource.save()
+        self.assertTrue(json.loads(force_str(self._make_request().content))["active"])
 
     @override_settings(OIDC_INTROSPECTION_RESPONSE_SCOPE_ENABLE=True)
     def test_enable_scope(self):
