@@ -18,7 +18,7 @@ Properties
 * ``name``: Human-readable name for your client.
 * ``client_type``: Values are ``confidential`` and ``public``.
 * ``client_id``: Client unique identifier.
-* ``client_secret``: Client secret for confidential applications.
+* ``client_secret``: Client secret for confidential applications. Stored hashed, see :ref:`client_secrets`.
 * ``response_types``: The flows and associated ``response_type`` values that can be used by the client.
 * ``jwt_alg``: Clients can choose which algorithm will be used to sign id_tokens. Values are ``HS256`` and ``RS256``.
 * ``date_created``: Date automatically added when created.
@@ -47,7 +47,9 @@ We suggest you to use Django admin to easily manage your clients:
 .. image:: ../images/client_creation.png
     :align: center
 
-For re-generating ``client_secret``, when you are in the Client editing view, select "Client type" to be ``public``. Then after saving, select back to be ``confidential`` and save again.
+When you create a confidential client, the admin shows its secret once. Copy it then: only a hash is stored, so it can't be seen again.
+
+For re-generating ``client_secret``, when you are in the Client editing view, select "Client type" to be ``public``. Then after saving, select back to be ``confidential`` and save again. The new secret is shown once, like on creation.
 
 Custom view
 ===========
@@ -56,7 +58,7 @@ If for some reason you need to create your own view to manage them, you can grab
 
 Some built-in logic that comes with it:
 
-* Automatic ``client_id`` and ``client_secret`` generation.
+* Automatic ``client_id`` and ``client_secret`` generation. The plain secret is in ``form.new_secret`` after validation, so your view can show it once.
 * Empty ``client_secret`` when ``client_type`` is equal to ``public``.
 
 Programmatically
@@ -65,8 +67,27 @@ Programmatically
 You can create a Client programmatically with Django shell ``python manage.py shell``::
 
     >>> from oidc_provider.models import Client, ResponseType
-    >>> c = Client(name='Some Client', client_id='123', client_secret='456', redirect_uris=['http://example.com/'])
+    >>> c = Client(name='Some Client', client_id='123', redirect_uris=['http://example.com/'])
+    >>> c.set_secret('456')
     >>> c.save()
     >>> c.response_types.add(ResponseType.objects.get(value='code'))
+
+.. _client_secrets:
+
+Client secrets
+==============
+
+Client secrets are stored as a SHA-256 hash, so a leaked database doesn't leak them. Use ``client.set_secret(raw)`` to store one and ``client.check_secret(raw)`` to check one.
+
+A fast hash is enough here, unlike passwords: generated secrets are long and random, so they can't be guessed, and a slow hasher would add its cost to every token request.
+
+**HS256 clients keep a plain secret**, because HS256 signs ID Tokens with the client secret itself (`OIDC Core §10.1 <https://openid.net/specs/openid-connect-core-1_0.html#Signing>`_). Prefer ``RS256`` when you can. A client with a hashed secret can't switch to HS256 until you generate a new secret.
+
+Secrets stored before this change are plain text. They keep working, and the relying parties don't have to change anything. To hash them, run::
+
+    $ python manage.py hashclientsecrets --dry-run
+    $ python manage.py hashclientsecrets
+
+This is one-way: you won't be able to read those secrets anymore, so make sure every relying party has its secret first. HS256 clients are skipped.
 
 `Read more about client creation in the OAuth2 spec <http://tools.ietf.org/html/rfc6749#section-2>`_

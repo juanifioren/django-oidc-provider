@@ -48,11 +48,14 @@ class TokenIntrospectionEndpoint(object):
             raise TokenIntrospectionError()
 
         try:
-            self.client = Client.objects.get(
-                client_id=self.params["client_id"], client_secret=self.params["client_secret"]
-            )
+            self.client = Client.objects.get(client_id=self.params["client_id"])
         except Client.DoesNotExist:
             logger.debug("[Introspection] No valid client for id: %s", self.params["client_id"])
+            raise TokenIntrospectionError()
+        if not self.client.check_secret(self.params["client_secret"]):
+            logger.debug(
+                "[Introspection] Invalid client secret for client %s", self.client.client_id
+            )
             raise TokenIntrospectionError()
         if INTROSPECTION_SCOPE not in self.client.scope:
             logger.debug(

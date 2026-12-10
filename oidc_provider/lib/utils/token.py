@@ -229,6 +229,11 @@ def get_client_alg_keys(client):
     elif client.jwt_alg == "HS256":
         # NOTE: HS256 does not have any expensive key parsing, so we don't need the
         #       same key caching as RS256.
+        if client.has_hashed_secret:
+            raise Exception(
+                "HS256 needs the plain client secret, but this client's secret is hashed."
+                " Generate a new secret for the client."
+            )
         keys = [{"key": client.client_secret, "algorithm": "HS256"}]
     else:
         raise Exception("Unsupported key algorithm.")

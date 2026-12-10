@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from oidc_provider.lib.utils.token import create_code
 from oidc_provider.lib.utils.token import create_token
+from oidc_provider.models import Client
 from oidc_provider.models import Code
 from oidc_provider.models import Token
 from oidc_provider.tests.app.utils import create_fake_client
@@ -88,3 +89,43 @@ class ClearTokensCommandTest(TestCase):
         self.assertIn("Would delete 1 expired tokens.", out.getvalue())
         self.assertEqual(Code.objects.count(), 2)
         self.assertEqual(Token.objects.count(), 4)
+
+
+class HashClientSecretsCommandTest(TestCase):
+    def setUp(self):
+        self.rs256 = Client.objects.create(name="RS256", client_id="1", client_secret="plain-1")
+        self.hs256 = Client.objects.create(
+            name="HS256", client_id="2", client_secret="plain-2", jwt_alg="HS256"
+        )
+        self.public = Client.objects.create(name="Public", client_id="3", client_type="public")
+        self.hashed = Client.objects.create(name="Hashed", client_id="4")
+        self.hashed.set_secret("plain-4")
+        self.hashed.save()
+        self.hashed_value = self.hashed.client_secret
+
+    def _run(self, *args):
+        out = StringIO()
+        call_command("hashclientsecrets", *args, stdout=out)
+        for client in (self.rs256, self.hs256, self.public, self.hashed):
+            client.refresh_from_db()
+        return out.getvalue()
+
+    def test_hashes_plain_secrets_and_old_secret_still_works(self):
+        output = self._run()
+        self.assertIn("Hashed 1 client secrets", output)
+        self.assertIn("Skipped 1 HS256 clients", output)
+        self.assertTrue(self.rs256.has_hashed_secret)
+        self.assertTrue(self.rs256.check_secret("plain-1"))
+        self.assertEqual(self.hs256.client_secret, "plain-2")
+        self.assertEqual(self.public.client_secret, "")
+        self.assertEqual(self.hashed.client_secret, self.hashed_value)
+
+    def test_running_twice_changes_nothing(self):
+        self._run()
+        value = self.rs256.client_secret
+        self.assertIn("Hashed 0 client secrets", self._run())
+        self.assertEqual(self.rs256.client_secret, value)
+
+    def test_dry_run(self):
+        self.assertIn("Would hash 1 client secrets", self._run("--dry-run"))
+        self.assertEqual(self.rs256.client_secret, "plain-1")

@@ -14,6 +14,8 @@ from oidc_provider.lib.utils.common import get_issuer
 from oidc_provider.lib.utils.sanitization import sanitize_client_id
 from oidc_provider.lib.utils.token import create_id_token
 from oidc_provider.lib.utils.token import create_token
+from oidc_provider.lib.utils.token import get_client_alg_keys
+from oidc_provider.models import Client
 from oidc_provider.tests.app.utils import create_fake_client
 from oidc_provider.tests.app.utils import create_fake_user
 
@@ -215,3 +217,40 @@ class SanitizationTest(TestCase):
         client_id = "valid\x00client\x01-\x7f123\tabc"
         result = sanitize_client_id(client_id)
         self.assertEqual(result, "validclient-123abc")
+
+
+class ClientSecretTest(TestCase):
+    def test_set_secret_hashes_it(self):
+        client = Client(jwt_alg="RS256")
+        client.set_secret("raw-secret")
+        self.assertTrue(client.has_hashed_secret)
+        self.assertNotIn("raw-secret", client.client_secret)
+        self.assertTrue(client.check_secret("raw-secret"))
+        self.assertFalse(client.check_secret("wrong-secret"))
+        self.assertFalse(client.check_secret(client.client_secret))
+
+    def test_set_secret_keeps_hs256_secret_plain(self):
+        client = Client(jwt_alg="HS256")
+        client.set_secret("raw-secret")
+        self.assertEqual(client.client_secret, "raw-secret")
+        self.assertTrue(client.check_secret("raw-secret"))
+
+    def test_plain_secret_from_before_hashing_still_works(self):
+        client = Client(client_secret="old-plain-secret")
+        self.assertFalse(client.has_hashed_secret)
+        self.assertTrue(client.check_secret("old-plain-secret"))
+        self.assertFalse(client.check_secret("old-plain-secre"))
+
+    def test_empty_and_non_ascii_secrets(self):
+        self.assertFalse(Client(client_secret="").check_secret(""))
+        self.assertFalse(Client(client_secret="secret").check_secret(""))
+        client = Client(client_secret="sécret")
+        self.assertTrue(client.check_secret("sécret"))
+        self.assertFalse(client.check_secret("sëcret"))
+
+    def test_hs256_keys_refuse_hashed_secret(self):
+        client = Client(jwt_alg="RS256")
+        client.set_secret("raw-secret")
+        client.jwt_alg = "HS256"
+        with self.assertRaises(Exception):
+            get_client_alg_keys(client)

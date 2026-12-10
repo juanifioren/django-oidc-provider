@@ -1,5 +1,6 @@
 import base64
 import binascii
+import hmac
 import json
 from hashlib import md5
 from hashlib import sha256
@@ -28,6 +29,18 @@ JWT_ALGS = [
     ("HS256", "HS256"),
     ("RS256", "RS256"),
 ]
+
+CLIENT_SECRET_HASH_PREFIX = "sha256$"
+
+
+def hash_client_secret(raw):
+    """
+    Hash a client secret for storage.
+
+    Secrets are long random strings, so a fast hash is enough: a slow password hasher
+    only helps with guessable values and would add its cost to every token request.
+    """
+    return CLIENT_SECRET_HASH_PREFIX + sha256(raw.encode("utf-8")).hexdigest()
 
 
 class ResponseTypeManager(models.Manager):
@@ -141,6 +154,30 @@ class Client(models.Model):
 
     def __unicode__(self):
         return self.__str__()
+
+    @property
+    def has_hashed_secret(self):
+        return self.client_secret.startswith(CLIENT_SECRET_HASH_PREFIX)
+
+    def set_secret(self, raw):
+        """
+        Store a client secret. It is hashed, except for HS256 clients, which need the
+        plain secret to sign ID Tokens.
+        """
+        if self.jwt_alg == "HS256":
+            self.client_secret = raw
+        else:
+            self.client_secret = hash_client_secret(raw)
+
+    def check_secret(self, raw):
+        """
+        Check a client secret in constant time. Works for hashed secrets and for plain
+        ones (HS256 clients and secrets stored before hashing was added).
+        """
+        if not (self.client_secret and raw):
+            return False
+        expected = hash_client_secret(raw) if self.has_hashed_secret else raw
+        return hmac.compare_digest(self.client_secret.encode("utf-8"), expected.encode("utf-8"))
 
     def response_type_values(self):
         return (response_type.value for response_type in self.response_types.all())

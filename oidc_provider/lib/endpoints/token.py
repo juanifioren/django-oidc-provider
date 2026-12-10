@@ -54,7 +54,7 @@ class TokenEndpoint(object):
             raise TokenError("invalid_client")
 
         if self.client.client_type == "confidential":
-            if not (self.client.client_secret == self.params["client_secret"]):
+            if not self.client.check_secret(self.params["client_secret"]):
                 logger.debug("[Token] Invalid client secret for client %s", self.client.client_id)
                 raise TokenError("invalid_client")
 
