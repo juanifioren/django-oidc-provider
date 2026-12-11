@@ -44,7 +44,7 @@ master_doc = "index"
 
 # General information about the project.
 project = "django-oidc-provider"
-copyright = "2025, Juan Ignacio Fiorentino"
+copyright = "2027, Juan Ignacio Fiorentino"
 author = "Juan Ignacio Fiorentino"
 
 # The version info for the project you're documenting, acts as replacement for
