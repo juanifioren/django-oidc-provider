@@ -255,6 +255,12 @@ class Code(BaseCodeTokenModel):
     code = models.CharField(max_length=255, unique=True, verbose_name=_("Code"))
     nonce = models.CharField(max_length=255, blank=True, default="", verbose_name=_("Nonce"))
     is_authentication = models.BooleanField(default=False, verbose_name=_("Is Authentication?"))
+    redirect_uri = models.TextField(
+        blank=True,
+        default="",
+        verbose_name=_("Redirect URI"),
+        help_text=_("The redirect_uri of the authorization request."),
+    )
     code_challenge = models.CharField(max_length=255, null=True, verbose_name=_("Code Challenge"))
     code_challenge_method = models.CharField(
         max_length=255, null=True, verbose_name=_("Code Challenge Method")

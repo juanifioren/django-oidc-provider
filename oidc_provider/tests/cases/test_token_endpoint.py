@@ -151,7 +151,7 @@ class TokenTestCase(TestCase):
 
         return response
 
-    def _create_code(self, scope=None):
+    def _create_code(self, scope=None, redirect_uri=None):
         """
         Generate a valid grant code.
         """
@@ -161,6 +161,9 @@ class TokenTestCase(TestCase):
             scope=(scope if scope else TokenTestCase.SCOPE_LIST),
             nonce=FAKE_NONCE,
             is_authentication=True,
+            redirect_uri=(
+                self.client.default_redirect_uri if redirect_uri is None else redirect_uri
+            ),
         )
         code.save()
 
@@ -757,19 +760,63 @@ class TokenTestCase(TestCase):
         post_data["redirect_uri"] = "http://invalid.example.org"
 
         response = self._post_request(post_data)
-        self.assertIn("invalid_client", response.content.decode("utf-8"))
+        self.assertIn("invalid_grant", response.content.decode("utf-8"))
 
         # Registered URI, but with query string appended
         post_data["redirect_uri"] = self.client.default_redirect_uri + "?foo=bar"
 
         response = self._post_request(post_data)
-        self.assertIn("invalid_client", response.content.decode("utf-8"))
+        self.assertIn("invalid_grant", response.content.decode("utf-8"))
 
         # Registered URI
         post_data["redirect_uri"] = self.client.default_redirect_uri
 
         response = self._post_request(post_data)
-        self.assertNotIn("invalid_client", response.content.decode("utf-8"))
+        self.assertEqual(response.status_code, 200)
+
+    def test_redirect_uri_must_match_authorization_request(self):
+        """
+        The redirect_uri must be identical to the one of the authorization request,
+        not just any registered one.
+        See https://openid.net/specs/openid-connect-core-1_0.html#TokenRequestValidation
+        and https://datatracker.ietf.org/doc/html/rfc6749#section-4.1.3
+        """
+        self.client.redirect_uris = ["http://example.com/", "http://example.com/other"]
+        self.client.save()
+        code = self._create_code(redirect_uri="http://example.com/other")
+        post_data = self._auth_code_post_data(code=code.code)
+
+        # Registered, but not the one used to get the code.
+        post_data["redirect_uri"] = "http://example.com/"
+        response = self._post_request(post_data)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(json.loads(response.content.decode("utf-8"))["error"], "invalid_grant")
+
+        # Missing.
+        del post_data["redirect_uri"]
+        response = self._post_request(post_data)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(json.loads(response.content.decode("utf-8"))["error"], "invalid_grant")
+
+        post_data["redirect_uri"] = "http://example.com/other"
+        response = self._post_request(post_data)
+        self.assertEqual(response.status_code, 200)
+
+    def test_code_without_stored_redirect_uri_accepts_registered_uris(self):
+        """
+        Codes issued before the redirect_uri was stored still work with any
+        registered URI until they expire.
+        """
+        code = self._create_code(redirect_uri="")
+        post_data = self._auth_code_post_data(code=code.code)
+
+        post_data["redirect_uri"] = "http://invalid.example.org"
+        response = self._post_request(post_data)
+        self.assertEqual(json.loads(response.content.decode("utf-8"))["error"], "invalid_grant")
+
+        post_data["redirect_uri"] = self.client.default_redirect_uri
+        response = self._post_request(post_data)
+        self.assertEqual(response.status_code, 200)
 
     def test_request_methods(self):
         """

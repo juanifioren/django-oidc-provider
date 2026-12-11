@@ -168,6 +168,7 @@ class AuthorizeEndpoint(object):
             is_authentication=self.is_authentication,
             code_challenge=self.params["code_challenge"],
             code_challenge_method=self.params["code_challenge_method"],
+            redirect_uri=self.params["redirect_uri"],
         )
 
         return code
