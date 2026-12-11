@@ -90,6 +90,15 @@ OPTIONAL. ``int``. Code object expiration after been delivered.
 
 Expressed in seconds. Default is ``10 mins``.
 
+OIDC_CORS_ENABLE
+================
+
+OPTIONAL. ``bool``. Add CORS headers to the discovery, JWKS and userinfo responses, so browser apps can call them. Discovery and JWKS allow any origin (``Access-Control-Allow-Origin: *``). Userinfo allows the request's ``Origin`` with credentials, and answers preflight (``OPTIONS``) requests, as the `spec <https://openid.net/specs/openid-connect-core-1_0.html#UserInfo>`_ recommends.
+
+Set it to ``False`` when a proxy (like nginx) or `django-cors-headers <https://github.com/adamchainz/django-cors-headers>`_ manages CORS, so responses don't get the headers twice and your CORS policy applies to these endpoints too. The provider then adds no ``Access-Control-*`` headers. Userinfo preflight requests still get a 200 without an access token.
+
+Default is ``True``.
+
 OIDC_DISCOVERY_CACHE_ENABLE
 ===========================
 
