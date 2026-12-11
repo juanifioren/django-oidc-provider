@@ -8,6 +8,7 @@ from oidc_provider.lib.utils.common import get_issuer
 from oidc_provider.lib.utils.common import run_processing_hook
 from oidc_provider.lib.utils.oauth2 import extract_client_auth
 from oidc_provider.lib.utils.sanitization import sanitize_client_id
+from oidc_provider.lib.utils.token import access_token_lookup_value
 from oidc_provider.models import Client
 from oidc_provider.models import Token
 
@@ -39,8 +40,11 @@ class TokenIntrospectionEndpoint(object):
         if not self.params["token"]:
             logger.debug("[Introspection] No token provided")
             raise TokenIntrospectionError()
+        lookup_value = access_token_lookup_value(self.params["token"])
         try:
-            self.token = Token.objects.get(access_token=self.params["token"])
+            if not lookup_value:
+                raise Token.DoesNotExist()
+            self.token = Token.objects.get(access_token=lookup_value)
         except Token.DoesNotExist:
             logger.debug("[Introspection] Token does not exist")
             raise TokenIntrospectionError()

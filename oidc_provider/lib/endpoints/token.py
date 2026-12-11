@@ -14,6 +14,7 @@ from oidc_provider.lib.utils.oauth2 import extract_client_auth
 from oidc_provider.lib.utils.sanitization import sanitize_client_id
 from oidc_provider.lib.utils.token import create_id_token
 from oidc_provider.lib.utils.token import create_token
+from oidc_provider.lib.utils.token import encode_access_token
 from oidc_provider.lib.utils.token import encode_id_token
 from oidc_provider.models import Client
 from oidc_provider.models import Code
@@ -194,6 +195,7 @@ class TokenEndpoint(object):
             client=self.code.client,
             scope=self.code.scope,
         )
+        access_token = encode_access_token(token, self.request)
 
         if self.code.is_authentication:
             id_token_dic = create_id_token(
@@ -216,7 +218,7 @@ class TokenEndpoint(object):
         self.code.delete()
 
         dic = {
-            "access_token": token.access_token,
+            "access_token": access_token,
             "refresh_token": token.refresh_token,
             "token_type": "bearer",
             "expires_in": settings.get("OIDC_TOKEN_EXPIRE"),
@@ -240,6 +242,7 @@ class TokenEndpoint(object):
             client=self.token.client,
             scope=scope,
         )
+        access_token = encode_access_token(token, self.request)
 
         # If the Token has an id_token it's an Authentication request.
         if self.token.id_token:
@@ -266,7 +269,7 @@ class TokenEndpoint(object):
         self.token.delete()
 
         dic = {
-            "access_token": token.access_token,
+            "access_token": access_token,
             "refresh_token": token.refresh_token,
             "token_type": "bearer",
             "expires_in": settings.get("OIDC_TOKEN_EXPIRE"),
@@ -284,6 +287,7 @@ class TokenEndpoint(object):
             self.client,
             token_scopes,
         )
+        access_token = encode_access_token(token, self.request)
 
         id_token_dic = create_id_token(
             token=token,
@@ -299,7 +303,7 @@ class TokenEndpoint(object):
         token.save()
 
         return {
-            "access_token": token.access_token,
+            "access_token": access_token,
             "refresh_token": token.refresh_token,
             "expires_in": settings.get("OIDC_TOKEN_EXPIRE"),
             "token_type": "bearer",
@@ -316,10 +320,11 @@ class TokenEndpoint(object):
             client=self.client,
             scope=token_scopes,
         )
+        access_token = encode_access_token(token, self.request)
         token.save()
 
         return {
-            "access_token": token.access_token,
+            "access_token": access_token,
             "expires_in": settings.get("OIDC_TOKEN_EXPIRE"),
             "token_type": "bearer",
             "scope": " ".join(token.scope),

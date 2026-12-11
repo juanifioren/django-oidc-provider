@@ -32,6 +32,7 @@ from oidc_provider.lib.utils.sanitization import sanitize_client_id
 from oidc_provider.lib.utils.token import create_code
 from oidc_provider.lib.utils.token import create_id_token
 from oidc_provider.lib.utils.token import create_token
+from oidc_provider.lib.utils.token import encode_access_token
 from oidc_provider.lib.utils.token import encode_id_token
 from oidc_provider.models import Client
 from oidc_provider.models import UserConsent
@@ -206,7 +207,7 @@ class AuthorizeEndpoint(object):
                     "code token",
                     "code id_token token",
                 ]:
-                    query_fragment["access_token"] = token.access_token
+                    query_fragment["access_token"] = encode_access_token(token, self.request)
 
                 # We don't need id_token if it's an OAuth2 request.
                 if self.is_authentication:

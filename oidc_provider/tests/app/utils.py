@@ -182,3 +182,8 @@ class TestAuthBackend:
         if django.VERSION[0] >= 2 or (django.VERSION[0] == 1 and django.VERSION[1] >= 11):
             assert len(args) > 0 and args[0]
         return ModelBackend().authenticate(*args, **kwargs)
+
+
+def fake_access_token_jwt_processing_hook(claims, token, request, **kwargs):
+    claims["roles"] = ["editors"]
+    return claims

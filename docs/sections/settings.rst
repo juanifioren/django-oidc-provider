@@ -21,6 +21,41 @@ If not specified, it will be automatically generated using ``request.scheme`` an
 
 For example ``http://localhost:8000``.
 
+OIDC_ACCESS_TOKEN_JWT
+=====================
+
+OPTIONAL. ``bool``. Issue access tokens as signed JWTs (`RFC 9068 <https://datatracker.ietf.org/doc/html/rfc9068>`_) instead of random strings, so your APIs can verify them without calling the provider. See :ref:`jwt_access_tokens`.
+
+Default is ``False``.
+
+OIDC_ACCESS_TOKEN_JWT_AUDIENCE
+==============================
+
+OPTIONAL. ``str`` or ``list``. The ``aud`` claim of JWT access tokens: the API (or APIs) the tokens are meant for, e.g. ``"https://api.example.com"``. Your APIs should reject tokens whose ``aud`` isn't theirs.
+
+Default is ``None``, which uses the ``client_id`` of the client the token was issued to.
+
+OIDC_ACCESS_TOKEN_JWT_PROCESSING_HOOK
+=====================================
+
+OPTIONAL. ``str`` or ``(list, tuple)``.
+
+A string with the location of your function hook, or a ``list`` or ``tuple`` of them. Use it to add or change claims of JWT access tokens just before they are signed. Only used when ``OIDC_ACCESS_TOKEN_JWT`` is ``True``.
+
+The hook function receives the following arguments:
+
+ * ``claims``: the claims dictionary (``iss``, ``exp``, ``aud``, ``sub``, ``client_id``, ``iat``, ``jti``, ``scope``). If several hooks are configured, it includes the changes of the previous ones.
+ * ``token``: the Token object. ``token.user`` is ``None`` for the client credentials grant.
+ * ``request``: Django request object.
+
+The hook function should return the claims dictionary. Don't change ``jti``: it's how the provider finds the token.
+
+Default is::
+
+    def default_access_token_jwt_processing_hook(claims, token, request, **kwargs):
+
+        return claims
+
 OIDC_AFTER_USERLOGIN_HOOK
 =========================
 

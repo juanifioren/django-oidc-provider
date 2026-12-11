@@ -128,6 +128,19 @@ def default_idtoken_processing_hook(id_token, user, token, request, **kwargs):
     return id_token
 
 
+def default_access_token_jwt_processing_hook(claims, token, request, **kwargs):
+    """
+    Hook to add or change the claims of a JWT access token just before it is signed.
+
+    :param claims: dictionary of claims that will be signed into the access token
+    :param token: the Token the access token belongs to (token.user is None for
+        client_credentials)
+    :param request: the current request
+    :return: the claims dictionary
+    """
+    return claims
+
+
 def default_introspection_processing_hook(introspection_response, client, id_token):
     """
     Hook to customise the returned data from the token introspection endpoint

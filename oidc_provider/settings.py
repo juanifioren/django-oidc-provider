@@ -137,6 +137,30 @@ class DefaultSettings(object):
         return None
 
     @property
+    def OIDC_ACCESS_TOKEN_JWT(self):
+        """
+        OPTIONAL. Issue access tokens as signed JWTs (RFC 9068) instead of random strings,
+        so resource servers can verify them with the provider's public keys.
+        """
+        return False
+
+    @property
+    def OIDC_ACCESS_TOKEN_JWT_AUDIENCE(self):
+        """
+        OPTIONAL. The aud claim of JWT access tokens: a string or list identifying your
+        resource servers. None uses the client_id the token was issued to.
+        """
+        return None
+
+    @property
+    def OIDC_ACCESS_TOKEN_JWT_PROCESSING_HOOK(self):
+        """
+        OPTIONAL. A string with the location of your function.
+        Used to add or change claims of JWT access tokens just before they are signed.
+        """
+        return "oidc_provider.lib.utils.common.default_access_token_jwt_processing_hook"
+
+    @property
     def OIDC_USERINFO(self):
         """
         OPTIONAL. A string with the location of your function.

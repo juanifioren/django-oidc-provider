@@ -295,8 +295,10 @@ class Token(BaseCodeTokenModel):
 
     @property
     def at_hash(self):
+        # Hash what the client receives: the JWT access token when one was issued.
+        access_token = getattr(self, "access_token_jwt", None) or self.access_token
         # @@@ d-o-p only supports 256 bits (change this if that changes)
-        hashed_access_token = sha256(self.access_token.encode("ascii")).hexdigest().encode("ascii")
+        hashed_access_token = sha256(access_token.encode("ascii")).hexdigest().encode("ascii")
         return (
             base64.urlsafe_b64encode(
                 binascii.unhexlify(hashed_access_token[: len(hashed_access_token) // 2])
