@@ -208,3 +208,13 @@ def fake_registration_processing_hook(client, metadata, request, **kwargs):
         raise ClientRegistrationError("invalid_token", "Bad initial access token.", status=401)
     client.scope = ["openid", "registered"]
     return client
+
+
+FAKE_RSA_KEYS = []
+
+
+def fake_rsa_keys():
+    """
+    Test OIDC_RSA_KEYS_FUNCTION: keys from outside the database, set in FAKE_RSA_KEYS.
+    """
+    return FAKE_RSA_KEYS

@@ -228,6 +228,30 @@ Before enabling it, add the scopes each client should get (``profile``, ``email`
 
 Default is ``False``: the scopes come from the request and the user's consent.
 
+OIDC_RSA_KEYS_FUNCTION
+======================
+
+OPTIONAL. ``str``. A string with the location of a function that returns the server RSA keys, to load them from a secret store (Vault, AWS Secrets Manager, ...) instead of the ``RSAKey`` model. See :ref:`serverkeys`.
+
+The function takes no arguments and returns a list of dicts with:
+
+* ``kid``: the key ID.
+* ``key``: the private key in PEM format (``str`` or ``bytes``).
+
+The first key signs the tokens, and all of them are published in the ``jwks_uri`` endpoint. The function is called on every request that signs or verifies a token, so cache its result if it's slow (parsed keys are already cached by ``kid``).
+
+Example usage::
+
+    def rsa_keys():
+        return [
+            {'kid': 'key-2027', 'key': read_secret('oidc/key-2027')},
+        ]
+
+Default is::
+
+    def default_rsa_keys():
+        return [{'kid': rsakey.kid, 'key': rsakey.key} for rsakey in RSAKey.objects.all()]
+
 OIDC_SESSION_MANAGEMENT_ENABLE
 ==============================
 

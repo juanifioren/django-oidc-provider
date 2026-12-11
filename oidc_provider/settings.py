@@ -209,6 +209,14 @@ class DefaultSettings:
         return "oidc_provider.lib.utils.common.default_idtoken_processing_hook"
 
     @property
+    def OIDC_RSA_KEYS_FUNCTION(self):
+        """
+        OPTIONAL. A string with the location of your function.
+        Returns the RSA keys used to sign the tokens and published in the JWKS endpoint.
+        """
+        return "oidc_provider.lib.utils.token.default_rsa_keys"
+
+    @property
     def OIDC_INTROSPECTION_PROCESSING_HOOK(self):
         """
         OPTIONAL. A string with the location of your function.
