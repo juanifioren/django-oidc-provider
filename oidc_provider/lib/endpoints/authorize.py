@@ -18,6 +18,7 @@ from oidc_provider.lib.errors import RedirectUriError
 from oidc_provider.lib.utils.common import add_params_to_uri
 from oidc_provider.lib.utils.common import get_browser_state_or_default
 from oidc_provider.lib.utils.common import get_issuer
+from oidc_provider.lib.utils.logout import remember_logout_client
 from oidc_provider.lib.utils.sanitization import sanitize_client_id
 from oidc_provider.lib.utils.token import create_code
 from oidc_provider.lib.utils.token import create_id_token
@@ -187,6 +188,7 @@ class AuthorizeEndpoint:
             code_challenge=self.params["code_challenge"],
             code_challenge_method=self.params["code_challenge_method"],
             redirect_uri=self.params["redirect_uri"],
+            sid=getattr(self, "sid", ""),
         )
 
         return code
@@ -203,6 +205,10 @@ class AuthorizeEndpoint:
     def create_response_uri(self):
         query_params = {}
         query_fragment = {}
+        # Clients with a logout URI get a sid, and are remembered for the logout.
+        self.sid = (
+            remember_logout_client(self.request, self.client) if self.is_authentication else ""
+        )
 
         try:
             if self.grant_type in ["authorization_code", "hybrid"]:
@@ -232,6 +238,7 @@ class AuthorizeEndpoint:
                         "nonce": self.params["nonce"],
                         "request": self.request,
                         "scope": self.params["scope"],
+                        "sid": self.sid,
                     }
                     # Include at_hash when access_token is being returned.
                     if "access_token" in query_fragment:

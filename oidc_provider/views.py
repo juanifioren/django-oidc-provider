@@ -51,6 +51,9 @@ from oidc_provider.lib.utils.common import cors_allow_any
 from oidc_provider.lib.utils.common import get_issuer
 from oidc_provider.lib.utils.common import get_site_url
 from oidc_provider.lib.utils.common import redirect
+from oidc_provider.lib.utils.logout import frontchannel_logout_uris
+from oidc_provider.lib.utils.logout import get_logout_clients
+from oidc_provider.lib.utils.logout import send_backchannel_logout
 from oidc_provider.lib.utils.oauth2 import protected_resource_view
 from oidc_provider.lib.utils.token import client_id_from_id_token
 from oidc_provider.lib.utils.token import decode_id_token
@@ -471,6 +474,12 @@ class ProviderInfoView(View):
         dic["request_parameter_supported"] = False
         dic["request_uri_parameter_supported"] = False
 
+        # Front-Channel Logout 1.0 and Back-Channel Logout 1.0.
+        dic["frontchannel_logout_supported"] = True
+        dic["frontchannel_logout_session_supported"] = True
+        dic["backchannel_logout_supported"] = True
+        dic["backchannel_logout_session_supported"] = True
+
         if settings.get("OIDC_SESSION_MANAGEMENT_ENABLE"):
             dic["check_session_iframe"] = site_url + reverse("oidc_provider:check-session-iframe")
 
@@ -542,6 +551,10 @@ class EndSessionView(View):
         client=None,
         next_page=None,
     ):
+        """
+        Log the user out. Clients with a Back-Channel Logout URI get a Logout Token, and the
+        Front-Channel Logout URIs to load are returned (an empty list if there are none).
+        """
         after_end_session_hook(
             request=request,
             id_token=id_token_hint,
@@ -550,7 +563,29 @@ class EndSessionView(View):
             client=client,
             next_page=next_page,
         )
+        # Read them before django_user_logout() flushes the session.
+        user = request.user
+        sid, logout_clients = get_logout_clients(request)
+        logout_uris = frontchannel_logout_uris(request, logout_clients, sid)
+
         django_user_logout(request)
+
+        send_backchannel_logout(request, user, logout_clients, sid)
+        return logout_uris
+
+    @staticmethod
+    def frontchannel_logout_response(request, logout_uris, next_page=None, client=None):
+        """
+        Load each Front-Channel Logout URI in a hidden iframe, then go to next_page
+        (Front-Channel Logout 1.0, section 4).
+        """
+        response = render(
+            request,
+            "oidc_provider/end_session_frontchannel.html",
+            {"logout_uris": logout_uris, "next_page": next_page, "client": client},
+        )
+        add_never_cache_headers(response)
+        return response
 
     @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
@@ -580,13 +615,17 @@ class EndSessionView(View):
             elif self.client.post_logout_redirect_uris:
                 self.post_logout_redirect_uri = self.client.post_logout_redirect_uris[0]
             else:
-                self.logout_user(
+                logout_uris = self.logout_user(
                     request,
                     self.id_token_hint,
                     self.post_logout_redirect_uri,
                     self.state,
                     self.client,
                 )
+                if logout_uris:
+                    return self.frontchannel_logout_response(
+                        request, logout_uris, client=self.client
+                    )
                 return render(
                     request, "oidc_provider/end_session_completed.html", {"client": self.client}
                 )
@@ -596,7 +635,7 @@ class EndSessionView(View):
             else:
                 next_page = self.post_logout_redirect_uri
 
-            self.logout_user(
+            logout_uris = self.logout_user(
                 request,
                 self.id_token_hint,
                 self.post_logout_redirect_uri,
@@ -604,6 +643,10 @@ class EndSessionView(View):
                 self.client,
                 next_page,
             )
+            if logout_uris:
+                return self.frontchannel_logout_response(
+                    request, logout_uris, next_page, self.client
+                )
             return redirect(next_page)
 
         return redirect(reverse("oidc_provider:end-session-prompt"))
@@ -683,7 +726,13 @@ class EndSessionPromptView(TemplateView):
 
         # Only logout users if they allow it.
         if allowed:
-            EndSessionView.logout_user(request, client=self.client, next_page=next_page)
+            logout_uris = EndSessionView.logout_user(
+                request, client=self.client, next_page=next_page
+            )
+            if logout_uris:
+                return EndSessionView.frontchannel_logout_response(
+                    request, logout_uris, next_page, self.client
+                )
 
         # Redirect to post logout uri if client is present.
         if next_page:

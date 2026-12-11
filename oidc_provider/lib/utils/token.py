@@ -21,12 +21,22 @@ _rsa_key_cache = {}
 
 
 def create_id_token(
-    token, user, aud, nonce="", at_hash="", request=None, scope=None, auth_time=None, c_hash=""
+    token,
+    user,
+    aud,
+    nonce="",
+    at_hash="",
+    request=None,
+    scope=None,
+    auth_time=None,
+    c_hash="",
+    sid="",
 ):
     """
     Creates the id_token dictionary.
     See: http://openid.net/specs/openid-connect-core-1_0.html#IDToken
     Pass auth_time to keep the time of the original authentication (e.g. on refresh).
+    Pass sid for clients with a Front-Channel or Back-Channel logout URI.
     Return a dic.
     """
     if scope is None:
@@ -61,6 +71,9 @@ def create_id_token(
     if c_hash:
         dic["c_hash"] = c_hash
 
+    if sid:
+        dic["sid"] = sid
+
     # Inlude (or not) user standard claims in the id_token.
     if settings.get("OIDC_IDTOKEN_INCLUDE_CLAIMS"):
         standard_claims = StandardScopeClaims(token)
@@ -88,6 +101,24 @@ def encode_id_token(payload, client):
     key_info = keys[0]
 
     headers = {}
+    if "kid" in key_info:
+        headers["kid"] = key_info["kid"]
+
+    return jwt.encode(payload, key_info["key"], algorithm=key_info["algorithm"], headers=headers)
+
+
+# Logout Tokens use this "typ" header (Back-Channel Logout 1.0, section 2.4).
+LOGOUT_TOKEN_JWT_TYPE = "logout+jwt"
+
+
+def encode_logout_token(payload, client):
+    """
+    Sign a Logout Token with the same key and algorithm as the client's ID Tokens.
+    Returns a str.
+    """
+    key_info = get_client_alg_keys(client)[0]
+
+    headers = {"typ": LOGOUT_TOKEN_JWT_TYPE}
     if "kid" in key_info:
         headers["kid"] = key_info["kid"]
 
@@ -173,6 +204,7 @@ def create_code(
     code_challenge=None,
     code_challenge_method=None,
     redirect_uri="",
+    sid="",
 ):
     """
     Create and populate a Code object.
@@ -193,6 +225,7 @@ def create_code(
     code.nonce = nonce
     code.is_authentication = is_authentication
     code.redirect_uri = redirect_uri
+    code.sid = sid
 
     return code
 

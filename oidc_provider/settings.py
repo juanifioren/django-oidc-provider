@@ -42,6 +42,13 @@ class DefaultSettings:
         return "oidc_provider.lib.utils.common.default_after_end_session_hook"
 
     @property
+    def OIDC_BACKCHANNEL_LOGOUT_TIMEOUT(self):
+        """
+        OPTIONAL. Seconds to wait for each client's Back-Channel Logout URI.
+        """
+        return 5
+
+    @property
     def OIDC_CODE_EXPIRE(self):
         """
         OPTIONAL. Code expiration time expressed in seconds.
