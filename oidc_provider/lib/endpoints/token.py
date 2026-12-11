@@ -19,6 +19,7 @@ from oidc_provider.lib.utils.token import encode_id_token
 from oidc_provider.models import Client
 from oidc_provider.models import Code
 from oidc_provider.models import Token
+from oidc_provider.models import hash_code
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +29,8 @@ class TokenEndpoint(object):
         self.request = request
         self.params = {}
         self.user = None
+        # Set when the code doesn't exist, maybe because it was already used.
+        self.unknown_code = None
         self._extract_params()
 
     def _extract_params(self):
@@ -69,6 +72,7 @@ class TokenEndpoint(object):
                 raise TokenError("invalid_grant")
             except Code.DoesNotExist:
                 logger.debug("[Token] Code does not exist")
+                self.unknown_code = self.params["code"]
                 raise TokenError("invalid_grant")
 
             if not (self.code.client == self.client) or self.code.has_expired():
@@ -174,6 +178,25 @@ class TokenEndpoint(object):
             token_scopes.extend(self.client.scope)
         return token_scopes
 
+    def revoke_unknown_code_tokens(self):
+        """
+        An authorization code used more than once must be denied, and the tokens issued
+        from it should be revoked (RFC 6749 section 4.1.2, OIDC Core 3.1.3.2).
+        Used codes are deleted, so their tokens are found by the code's hash.
+        """
+        if not self.unknown_code:
+            return 0
+        revoked, _ = Token.objects.filter(
+            code_hash=hash_code(self.unknown_code), client=self.client
+        ).delete()
+        if revoked:
+            logger.warning(
+                "[Token] Authorization code reused: revoked %s token(s) of client %s",
+                revoked,
+                self.client.client_id,
+            )
+        return revoked
+
     def create_response_dic(self):
         if self.params["grant_type"] == "authorization_code":
             return self.create_code_response_dic()
@@ -202,6 +225,7 @@ class TokenEndpoint(object):
             client=self.code.client,
             scope=self.code.scope,
         )
+        token.code_hash = hash_code(self.code.code)
         access_token = encode_access_token(token, self.request)
 
         if self.code.is_authentication:
@@ -249,6 +273,8 @@ class TokenEndpoint(object):
             client=self.token.client,
             scope=scope,
         )
+        # Keep the link to the code, so reusing it also revokes refreshed tokens.
+        token.code_hash = self.token.code_hash
         access_token = encode_access_token(token, self.request)
 
         # If the Token has an id_token it's an Authentication request.

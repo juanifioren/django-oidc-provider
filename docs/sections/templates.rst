@@ -31,6 +31,8 @@ authorize.html
 
     </form>
 
+Keep ``{% csrf_token %}`` and ``{{ hidden_inputs }}`` inside the form. The authorize endpoint accepts authorization requests by POST too (OIDC Core 3.1.2.1), and it uses the fields of this form to tell a consent submission apart from a new authorization request. When ``CsrfViewMiddleware`` is enabled, consent submissions are checked for a valid CSRF token.
+
 error.html
 ==========
 ::

@@ -23,17 +23,25 @@ try:
     from django.urls import reverse
 except ImportError:
     from django.core.urlresolvers import reverse
+import time
+from datetime import timedelta
+
 import jwt
 from django.contrib.auth.models import AnonymousUser
+from django.contrib.auth.models import User
 from django.core.management import call_command
+from django.test import Client as HttpClient
 from django.test import RequestFactory
 from django.test import TestCase
 from django.test import override_settings
+from django.utils import timezone
 
 from oidc_provider import settings
 from oidc_provider.lib.endpoints.authorize import AuthorizeEndpoint
 from oidc_provider.lib.errors import RedirectUriError
 from oidc_provider.lib.utils.authorize import strip_prompt_login
+from oidc_provider.lib.utils.token import create_id_token
+from oidc_provider.lib.utils.token import encode_id_token
 from oidc_provider.models import Code
 from oidc_provider.models import Token
 from oidc_provider.models import UserConsent
@@ -48,10 +56,17 @@ from oidc_provider.views import TokenView
 
 
 class AuthorizeEndpointMixin(object):
-    def _auth_request(self, method, data=None, is_user_authenticated=False):
+    def _auth_request(self, method, data=None, is_user_authenticated=False, consent_form=True):
+        """
+        GET sends an authorization request. POST submits the consent form, which always
+        includes the hidden inputs, unless consent_form is False: then it's an
+        authorization request sent with POST.
+        """
         if data is None:
             data = {}
         url = reverse("oidc_provider:authorize")
+        if method.lower() == "post" and consent_form:
+            data = dict(data, oidc_consent_form="1")
 
         if method.lower() == "get":
             query_str = urlencode(data).replace("+", "%20")
@@ -1437,3 +1452,255 @@ class RedirectUriParamsTestCase(TestCase, AuthorizeEndpointMixin):
             params = parse_qs(location[len(redirect_uri) + 1 :])
             self.assertIn("code", params)
             self.assertEqual(params["state"], ["abc"])
+
+
+class AuthorizationRequestWithPostTestCase(TestCase, AuthorizeEndpointMixin):
+    """
+    The authorization endpoint must support GET and POST requests (OIDC Core 3.1.2.1).
+    A POST without the consent form fields is an authorization request.
+    """
+
+    def setUp(self):
+        call_command("creatersakey")
+        self.factory = RequestFactory()
+        self.user = create_fake_user()
+        self.client_code = create_fake_client(response_type="code")
+        self.client_no_consent = create_fake_client(response_type="code", require_consent=False)
+        self.state = uuid.uuid4().hex
+
+    def _data(self, client, **extra):
+        return dict(
+            {
+                "client_id": client.client_id,
+                "redirect_uri": client.default_redirect_uri,
+                "response_type": "code",
+                "scope": "openid email",
+                "state": self.state,
+            },
+            **extra,
+        )
+
+    @patch("oidc_provider.views.render")
+    def test_post_request_shows_consent_page(self, render_patched):
+        data = self._data(self.client_code)
+
+        self._auth_request("post", data, is_user_authenticated=True, consent_form=False)
+
+        context = render_patched.call_args[0][2]
+        self.assertEqual(context["client"], self.client_code)
+        self.assertIn('name="oidc_consent_form"', context["hidden_inputs"])
+        self.assertIn(self.state, context["hidden_inputs"])
+
+    def test_post_request_without_session_redirects_to_login_with_params(self):
+        data = self._data(self.client_code)
+
+        response = self._auth_request("post", data, consent_form=False)
+
+        location = response["Location"]
+        self.assertIn(settings.get("OIDC_LOGIN_URL"), location)
+        next_url = parse_qs(urlsplit(location).query)["next"][0]
+        self.assertEqual(urlsplit(next_url).path, reverse("oidc_provider:authorize"))
+        self.assertEqual(parse_qs(urlsplit(next_url).query)["state"], [self.state])
+
+    def test_post_request_with_prompt_none(self):
+        data = self._data(self.client_code, prompt="none")
+
+        response = self._auth_request("post", data, consent_form=False)
+
+        self.assertIn("error=login_required", response["Location"])
+        self.assertTrue(response["Location"].startswith(self.client_code.default_redirect_uri))
+
+    def test_post_request_grants_without_consent(self):
+        data = self._data(self.client_no_consent)
+
+        response = self._auth_request("post", data, is_user_authenticated=True, consent_form=False)
+
+        self.assertTrue(
+            is_code_valid(response["Location"], user=self.user, client=self.client_no_consent)
+        )
+
+
+@override_settings(
+    MIDDLEWARE=[
+        "django.middleware.common.CommonMiddleware",
+        "django.contrib.sessions.middleware.SessionMiddleware",
+        "django.middleware.csrf.CsrfViewMiddleware",
+        "django.contrib.auth.middleware.AuthenticationMiddleware",
+    ]
+)
+class AuthorizeCsrfTestCase(TestCase):
+    """
+    With CsrfViewMiddleware, authorization requests sent with POST from other sites work,
+    and consent form submissions still need a valid CSRF token.
+    """
+
+    def setUp(self):
+        call_command("creatersakey")
+        self.user = create_fake_user()
+        self.client_code = create_fake_client(response_type="code")
+        self.browser = HttpClient(enforce_csrf_checks=True)
+        self.browser.force_login(self.user)
+        self.url = reverse("oidc_provider:authorize")
+        self.data = {
+            "client_id": self.client_code.client_id,
+            "redirect_uri": self.client_code.default_redirect_uri,
+            "response_type": "code",
+            "scope": "openid email",
+            "state": "abc",
+        }
+
+    def _csrf_token(self):
+        # Showing the consent page sets the CSRF cookie, like a browser would get it.
+        response = self.browser.get(self.url, self.data)
+        self.assertEqual(response.status_code, 200)
+        return self.browser.cookies["csrftoken"].value
+
+    def test_cross_site_post_request_is_not_rejected(self):
+        response = self.browser.post(self.url, self.data)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"oidc_consent_form", response.content)
+
+    def test_consent_without_csrf_token_is_rejected(self):
+        self._csrf_token()
+
+        response = self.browser.post(self.url, dict(self.data, allow="Accept"))
+        self.assertEqual(response.status_code, 403)
+
+        response = self.browser.post(self.url, dict(self.data, oidc_consent_form="1"))
+        self.assertEqual(response.status_code, 403)
+
+    def test_consent_with_csrf_token(self):
+        token = self._csrf_token()
+
+        response = self.browser.post(
+            self.url, dict(self.data, allow="Accept", csrfmiddlewaretoken=token)
+        )
+        self.assertTrue(
+            is_code_valid(response["Location"], user=self.user, client=self.client_code)
+        )
+
+        # Declining sends the token without allow.
+        response = self.browser.post(self.url, dict(self.data, csrfmiddlewaretoken=token))
+        self.assertIn("error=access_denied", response["Location"])
+
+
+class AuthorizationRequestParamsTestCase(TestCase, AuthorizeEndpointMixin):
+    """
+    id_token_hint, request_uri and offline_access (OIDC Core 3.1.2.1, 6.2 and 11).
+    """
+
+    def setUp(self):
+        call_command("creatersakey")
+        self.factory = RequestFactory()
+        self.user = create_fake_user()
+        self.other_user = User.objects.create_user("janedoe", "jane@example.com", "1234")
+        self.client_no_consent = create_fake_client(response_type="code", require_consent=False)
+        self.client_code = create_fake_client(response_type="code")
+        self.client_implicit = create_fake_client(response_type="id_token token")
+
+    def _data(self, client=None, **extra):
+        client = client or self.client_no_consent
+        return dict(
+            {
+                "client_id": client.client_id,
+                "redirect_uri": client.default_redirect_uri,
+                "response_type": next(client.response_type_values()),
+                "scope": "openid email",
+                "state": "abc",
+            },
+            **extra,
+        )
+
+    def _hint(self, user, client=None, **claims):
+        client = client or self.client_no_consent
+        payload = create_id_token(token=None, user=user, aud=client.client_id)
+        payload.update(claims)
+        return encode_id_token(payload, client)
+
+    def test_prompt_none_with_hint_of_another_user(self):
+        data = self._data(prompt="none", id_token_hint=self._hint(self.other_user))
+
+        response = self._auth_request("get", data, is_user_authenticated=True)
+
+        self.assertIn("error=login_required", response["Location"])
+
+    def test_prompt_none_with_hint_of_logged_in_user(self):
+        data = self._data(prompt="none", id_token_hint=self._hint(self.user))
+
+        response = self._auth_request("get", data, is_user_authenticated=True)
+
+        self.assertTrue(
+            is_code_valid(response["Location"], user=self.user, client=self.client_no_consent)
+        )
+
+    def test_hints_that_cant_be_verified_are_ignored(self):
+        expired = self._hint(self.other_user, exp=int(time.time()) - 3600)
+        hs256_client = create_fake_client("code")
+        hs256_client.jwt_alg = "HS256"
+        hs256_client.save()
+        for hint in [
+            "not-a-jwt",
+            self._hint(self.other_user, iss="https://other-issuer.example.com"),
+            # Signed with another client's HS256 secret.
+            self._hint(self.other_user, client=hs256_client),
+        ]:
+            with self.subTest(hint=hint[:20]):
+                data = self._data(prompt="none", id_token_hint=hint)
+                response = self._auth_request("get", data, is_user_authenticated=True)
+                self.assertNotIn("error=", response["Location"])
+
+        # Expired hints are still checked, as the spec says to accept them.
+        data = self._data(prompt="none", id_token_hint=expired)
+        response = self._auth_request("get", data, is_user_authenticated=True)
+        self.assertIn("error=login_required", response["Location"])
+
+    def test_hint_of_another_user_without_prompt_none_is_unchanged(self):
+        data = self._data(id_token_hint=self._hint(self.other_user))
+
+        response = self._auth_request("get", data, is_user_authenticated=True)
+
+        self.assertNotIn("error=", response["Location"])
+
+    def test_request_uri_not_supported(self):
+        data = self._data(request_uri="https://rp.example.com/request.jwt")
+
+        response = self._auth_request("get", data, is_user_authenticated=True)
+
+        self.assertIn("error=request_uri_not_supported", response["Location"])
+
+    def test_offline_access_is_ignored_without_a_code(self):
+        data = self._data(
+            self.client_implicit, scope="openid email offline_access", nonce="n", allow="Accept"
+        )
+
+        response = self._auth_request("post", data, is_user_authenticated=True)
+
+        access_token = parse_qs(urlsplit(response["Location"]).fragment)["access_token"][0]
+        self.assertEqual(Token.objects.get(access_token=access_token).scope, ["openid", "email"])
+
+    def test_offline_access_is_kept_with_a_code(self):
+        data = self._data(scope="openid email offline_access")
+
+        response = self._auth_request("get", data, is_user_authenticated=True)
+
+        code = parse_qs(urlsplit(response["Location"]).query)["code"][0]
+        self.assertIn("offline_access", Code.objects.get(code=code).scope)
+
+    @patch("oidc_provider.views.render")
+    def test_offline_access_needs_its_own_consent(self, render_patched):
+        # Consent given without offline_access isn't reused when it's requested.
+        consent = UserConsent(
+            user=self.user,
+            client=self.client_code,
+            expires_at=timezone.now() + timedelta(days=1),
+            date_given=timezone.now(),
+        )
+        consent.scope = ["openid", "email"]
+        consent.save()
+
+        data = self._data(self.client_code, scope="openid email offline_access")
+        self._auth_request("get", data, is_user_authenticated=True)
+
+        scopes = [scope["scope"] for scope in render_patched.call_args[0][2]["scopes"]]
+        self.assertIn("offline_access", scopes)

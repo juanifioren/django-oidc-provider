@@ -17,10 +17,12 @@ from oidc_provider.lib.errors import ClientIdError
 from oidc_provider.lib.errors import RedirectUriError
 from oidc_provider.lib.utils.common import add_params_to_uri
 from oidc_provider.lib.utils.common import get_browser_state_or_default
+from oidc_provider.lib.utils.common import get_issuer
 from oidc_provider.lib.utils.sanitization import sanitize_client_id
 from oidc_provider.lib.utils.token import create_code
 from oidc_provider.lib.utils.token import create_id_token
 from oidc_provider.lib.utils.token import create_token
+from oidc_provider.lib.utils.token import decode_id_token
 from oidc_provider.lib.utils.token import encode_access_token
 from oidc_provider.lib.utils.token import encode_id_token
 from oidc_provider.models import Client
@@ -52,6 +54,11 @@ class AuthorizeEndpoint(object):
         # Determine if it's an OpenID Authentication request (or OAuth2).
         self.is_authentication = "openid" in self.params["scope"]
 
+        # offline_access only makes sense with a code, which gets the refresh token.
+        # Otherwise it must be ignored (OIDC Core 11).
+        if self.grant_type == "implicit" and "offline_access" in self.params["scope"]:
+            self.params["scope"].remove("offline_access")
+
     def _extract_params(self):
         """
         Get all the params used by the Authorization Code Flow
@@ -71,6 +78,8 @@ class AuthorizeEndpoint(object):
         self.params["nonce"] = query_dict.get("nonce", "")
         # https://openid.net/specs/openid-connect-core-1_0.html#RequestObject
         self.params["request"] = query_dict.get("request", "")
+        self.params["request_uri"] = query_dict.get("request_uri", "")
+        self.params["id_token_hint"] = query_dict.get("id_token_hint", "")
         self.params["prompt"] = self._allowed_prompt_params.intersection(
             set(query_dict.get("prompt", "").split())
         )
@@ -105,6 +114,10 @@ class AuthorizeEndpoint(object):
         if self.params["request"]:
             raise AuthorizeError(
                 self.params["redirect_uri"], "request_not_supported", self.grant_type
+            )
+        if self.params["request_uri"]:
+            raise AuthorizeError(
+                self.params["redirect_uri"], "request_uri_not_supported", self.grant_type
             )
 
         if not self.is_authentication and (
@@ -349,6 +362,25 @@ class AuthorizeEndpoint(object):
         max_allowed_time = int(dateformat.format(datetime.now(), "U")) - max_age
 
         return auth_time < max_allowed_time
+
+    def id_token_hint_is_for_another_user(self):
+        """
+        True when id_token_hint is an ID Token this OP issued for a user other than the
+        logged-in one (OIDC Core 3.1.2.1). Hints that can't be verified (e.g. signed
+        with a key that was rotated out) are ignored.
+        """
+        if not self.params["id_token_hint"]:
+            return False
+        try:
+            payload = decode_id_token(self.params["id_token_hint"], self.client)
+        except Exception:
+            logger.debug("[Authorize] Ignoring an id_token_hint that can't be verified")
+            return False
+        if payload.get("iss") != get_issuer(request=self.request):
+            logger.debug("[Authorize] Ignoring an id_token_hint from another issuer")
+            return False
+        sub = settings.get("OIDC_IDTOKEN_SUB_GENERATOR", import_str=True)(user=self.request.user)
+        return payload.get("sub") != sub
 
     def get_scopes_information(self):
         """
