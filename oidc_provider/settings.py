@@ -102,6 +102,14 @@ class DefaultSettings:
         return False
 
     @property
+    def OIDC_RESTRICT_SCOPES_TO_CLIENT(self):
+        """
+        OPTIONAL. If enabled, the authorization endpoint drops requested scopes that aren't
+        in the client's scope field (openid is always kept).
+        """
+        return False
+
+    @property
     def OIDC_SESSION_MANAGEMENT_ENABLE(self):
         """
         OPTIONAL. If enabled, the Server will support Session Management 1.0 specification.

@@ -257,6 +257,10 @@ class TokenEndpoint:
         if id_token_dic:
             dic["id_token"] = encode_id_token(id_token_dic, token.client)
 
+        # The granted scope may differ from the requested one (RFC 6749 section 5.1).
+        if settings.get("OIDC_RESTRICT_SCOPES_TO_CLIENT"):
+            dic["scope"] = " ".join(token.scope)
+
         return dic
 
     def create_refresh_response_dic(self):
@@ -309,6 +313,10 @@ class TokenEndpoint:
         }
         if id_token_dic:
             dic["id_token"] = encode_id_token(id_token_dic, self.token.client)
+
+        # The granted scope may differ from the requested one (RFC 6749 section 5.1).
+        if settings.get("OIDC_RESTRICT_SCOPES_TO_CLIENT"):
+            dic["scope"] = " ".join(token.scope)
 
         return dic
 
