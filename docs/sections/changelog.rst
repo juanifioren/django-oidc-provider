@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 Unreleased
 ==========
 
+* Fixed: Redirects to the client keep its ``redirect_uri`` exactly as registered. Error responses no longer add a second ``?`` when it has a query string, and ``state`` is now URL-encoded. Custom schemes like ``myapp:///callback`` keep their ``//`` and empty query values are kept, in authorize and end session redirects. Hybrid flow errors now use the fragment (OIDC Core 3.3.2.6) (#355).
 * Added: JWT access tokens (RFC 9068) with ``OIDC_ACCESS_TOKEN_JWT``, so APIs can verify access tokens without calling the provider. Also new: ``OIDC_ACCESS_TOKEN_JWT_AUDIENCE`` and ``OIDC_ACCESS_TOKEN_JWT_PROCESSING_HOOK``. Off by default, and no database changes (#299).
 * Fixed: CORS preflight (``OPTIONS``) requests to the userinfo endpoint no longer get a 401, so browser apps can send the access token in the ``Authorization`` header. ``protected_resource_view`` has a new ``unprotected_methods`` argument for this. Thanks @zvyn (#304, #321).
 * Added: The access token can be sent in a form-encoded POST body to the userinfo endpoint and ``protected_resource_view`` views (RFC 6750, section 2.2) (#243).

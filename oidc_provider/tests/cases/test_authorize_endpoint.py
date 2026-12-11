@@ -1157,3 +1157,84 @@ class TestCreateResponseURI(TestCase):
 
         uri = authorization_endpoint.create_response_uri()
         self.assertIn("session_state=", uri)
+
+
+class RedirectUriParamsTestCase(TestCase, AuthorizeEndpointMixin):
+    """
+    The redirect_uri's own query must be retained when adding params (RFC 6749 3.1.2),
+    and custom schemes must come back exactly as registered (#355).
+    """
+
+    def setUp(self):
+        call_command("creatersakey")
+        self.factory = RequestFactory()
+        self.user = create_fake_user()
+
+    def _client(self, response_type, redirect_uri):
+        client = create_fake_client(response_type=response_type)
+        client.redirect_uris = [redirect_uri]
+        client.save()
+        return client
+
+    def _request(self, client, redirect_uri, **extra):
+        data = {
+            "client_id": client.client_id,
+            "redirect_uri": redirect_uri,
+            "response_type": next(client.response_type_values()),
+            "scope": "openid email",
+            "state": "abc",
+            "nonce": "n",
+        }
+        data.update(extra)
+        return self._auth_request("get", data, is_user_authenticated=False)
+
+    def test_error_keeps_redirect_uri_query(self):
+        redirect_uri = "https://rp.example.com/index?action=authorize"
+        client = self._client("code", redirect_uri)
+
+        location = self._request(client, redirect_uri, prompt="none")["Location"]
+
+        self.assertTrue(location.startswith(redirect_uri + "&error=login_required"))
+        self.assertEqual(location.count("?"), 1)
+        self.assertEqual(parse_qs(urlsplit(location).query)["action"], ["authorize"])
+
+    def test_error_encodes_state(self):
+        redirect_uri = "https://rp.example.com/cb"
+        client = self._client("code", redirect_uri)
+
+        location = self._request(client, redirect_uri, prompt="none", state="a&b=c#d")["Location"]
+
+        self.assertEqual(parse_qs(urlsplit(location).query)["state"], ["a&b=c#d"])
+        self.assertNotIn("b", parse_qs(urlsplit(location).query))
+
+    def test_hybrid_error_uses_fragment(self):
+        redirect_uri = "https://rp.example.com/cb?x=1"
+        client = self._client("code id_token", redirect_uri)
+
+        location = self._request(client, redirect_uri, prompt="none")["Location"]
+
+        self.assertEqual(urlsplit(location).query, "x=1")
+        self.assertEqual(parse_qs(urlsplit(location).fragment)["error"], ["login_required"])
+
+    def test_code_response_keeps_query_and_custom_scheme(self):
+        for redirect_uri in [
+            "https://rp.example.com/cb?action=authorize&empty=",
+            "myapp:///callback",
+            "com.example.app:/oauth",
+        ]:
+            client = self._client("code", redirect_uri)
+            data = {
+                "client_id": client.client_id,
+                "redirect_uri": redirect_uri,
+                "response_type": "code",
+                "scope": "openid email",
+                "state": "abc",
+                "allow": "Accept",
+            }
+
+            location = self._auth_request("post", data, is_user_authenticated=True)["Location"]
+
+            self.assertTrue(location.startswith(redirect_uri), location)
+            params = parse_qs(location[len(redirect_uri) + 1 :])
+            self.assertIn("code", params)
+            self.assertEqual(params["state"], ["abc"])
