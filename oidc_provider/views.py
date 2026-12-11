@@ -48,6 +48,7 @@ from oidc_provider.lib.errors import TokenIntrospectionError
 from oidc_provider.lib.errors import UserAuthError
 from oidc_provider.lib.utils.authorize import strip_prompt_login
 from oidc_provider.lib.utils.common import add_params_to_uri
+from oidc_provider.lib.utils.common import cors_allow_all_origins
 from oidc_provider.lib.utils.common import cors_allow_any
 from oidc_provider.lib.utils.common import get_issuer
 from oidc_provider.lib.utils.common import get_site_url
@@ -465,7 +466,7 @@ class ProviderInfoView(View):
             response_dict = self._build_response_dict(request)
 
         response = JsonResponse(response_dict)
-        response["Access-Control-Allow-Origin"] = "*"
+        cors_allow_all_origins(response)
 
         return response
 
@@ -494,7 +495,7 @@ class JwksView(View):
             )
 
         response = JsonResponse(dic)
-        response["Access-Control-Allow-Origin"] = "*"
+        cors_allow_all_origins(response)
 
         return response
 

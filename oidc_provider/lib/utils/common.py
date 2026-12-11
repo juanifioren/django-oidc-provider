@@ -209,13 +209,23 @@ def run_processing_hook(subject, hook_settings_name, **kwargs):
     return subject
 
 
+def cors_allow_all_origins(response):
+    """
+    Add a header to permit CORS requests without credentials from any origin.
+    Does nothing when OIDC_CORS_ENABLE is disabled.
+    """
+    if settings.get("OIDC_CORS_ENABLE"):
+        response["Access-Control-Allow-Origin"] = "*"
+    return response
+
+
 def cors_allow_any(request, response):
     """
     Add headers to permit CORS requests from any origin, with or without credentials,
-    with any headers.
+    with any headers. Does nothing when OIDC_CORS_ENABLE is disabled.
     """
     origin = request.META.get("HTTP_ORIGIN")
-    if not origin:
+    if not origin or not settings.get("OIDC_CORS_ENABLE"):
         return response
 
     # From the CORS spec: The string "*" cannot be used for a resource that supports credentials.

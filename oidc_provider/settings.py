@@ -49,6 +49,14 @@ class DefaultSettings(object):
         return 60 * 10
 
     @property
+    def OIDC_CORS_ENABLE(self):
+        """
+        OPTIONAL. Add CORS headers to the discovery, JWKS and userinfo responses.
+        Disable it when a proxy or django-cors-headers manages CORS.
+        """
+        return True
+
+    @property
     def OIDC_DISCOVERY_CACHE_ENABLE(self):
         """
         OPTIONAL. Enable caching the response on the discovery endpoint.
