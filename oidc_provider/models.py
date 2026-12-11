@@ -157,7 +157,11 @@ class Client(models.Model):
         blank=True,
         default="",
         verbose_name=_("Scopes"),
-        help_text=_("Specifies the authorized scope values for the client app."),
+        help_text=_(
+            "Scopes for the client_credentials and password grants, and token introspection "
+            "permissions. Login flows only check it when OIDC_RESTRICT_SCOPES_TO_CLIENT is "
+            "enabled."
+        ),
     )
 
     class Meta:

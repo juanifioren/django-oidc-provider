@@ -217,6 +217,17 @@ Must be ``False`` to support introspecting client_crendentials tokens.
 
 Default is ``True``.
 
+OIDC_RESTRICT_SCOPES_TO_CLIENT
+==============================
+
+OPTIONAL. ``bool``. If enabled, the authorization endpoint drops the requested scopes that aren't in the client's ``scope`` field, in the authorization code, implicit and hybrid flows. The user isn't asked for them and the tokens don't get them, as `RFC 6749 section 3.3 <https://www.rfc-editor.org/rfc/rfc6749#section-3.3>`_ allows.
+
+``openid`` is always kept, since it only marks the request as an OpenID Connect one. Token responses and implicit and hybrid redirects then include the granted ``scope``.
+
+Before enabling it, add the scopes each client should get (``profile``, ``email``, ...) to its ``scope`` field. A client with an empty ``scope`` will only get ``openid``.
+
+Default is ``False``: the scopes come from the request and the user's consent.
+
 OIDC_SESSION_MANAGEMENT_ENABLE
 ==============================
 

@@ -95,6 +95,9 @@ class AuthorizeEndpoint:
             logger.debug("[Authorize] Invalid client identifier: %s", self.params["client_id"])
             raise ClientIdError()
 
+        if settings.get("OIDC_RESTRICT_SCOPES_TO_CLIENT"):
+            self.restrict_scopes_to_client()
+
         # Redirect URI validation.
         if self.is_authentication and not self.params["redirect_uri"]:
             logger.debug("[Authorize] Missing redirect uri.")
@@ -260,6 +263,10 @@ class AuthorizeEndpoint:
 
                 query_fragment["expires_in"] = settings.get("OIDC_TOKEN_EXPIRE")
 
+                # The granted scope may differ from the requested one (RFC 6749 section 4.2.2).
+                if settings.get("OIDC_RESTRICT_SCOPES_TO_CLIENT"):
+                    query_fragment["scope"] = " ".join(token.scope)
+
                 query_fragment["state"] = self.params["state"] if self.params["state"] else ""
 
             if settings.get("OIDC_SESSION_MANAGEMENT_ENABLE"):
@@ -330,6 +337,22 @@ class AuthorizeEndpoint:
             pass
 
         return value
+
+    def restrict_scopes_to_client(self):
+        """
+        Drop the requested scopes the client isn't allowed to get. The server may ignore
+        requested scopes (RFC 6749 section 3.3). openid is always kept, since it only marks
+        the request as an OpenID Connect one.
+        """
+        allowed = set(self.client.scope) | {"openid"}
+        dropped = [scope for scope in self.params["scope"] if scope not in allowed]
+        if dropped:
+            logger.debug(
+                "[Authorize] Scopes not allowed for client %s dropped: %s",
+                self.client.client_id,
+                " ".join(dropped),
+            )
+            self.params["scope"] = [scope for scope in self.params["scope"] if scope in allowed]
 
     def is_client_allowed_to_skip_consent(self):
         implicit_flow_resp_types = {"id_token", "id_token token"}

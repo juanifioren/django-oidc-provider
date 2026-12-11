@@ -39,6 +39,7 @@ from oidc_provider.tests.app.utils import create_fake_user
 from oidc_provider.tests.app.utils import is_code_valid
 from oidc_provider.views import AuthorizeView
 from oidc_provider.views import TokenView
+from oidc_provider.views import userinfo
 
 
 class AuthorizeEndpointMixin:
@@ -1690,3 +1691,167 @@ class AuthorizationRequestParamsTestCase(TestCase, AuthorizeEndpointMixin):
 
         scopes = [scope["scope"] for scope in render_patched.call_args[0][2]["scopes"]]
         self.assertIn("offline_access", scopes)
+
+
+class RestrictScopesToClientTestCase(TestCase, AuthorizeEndpointMixin):
+    """
+    OIDC_RESTRICT_SCOPES_TO_CLIENT drops requested scopes that aren't in Client.scope.
+    The server may ignore requested scopes (RFC 6749 section 3.3), and must then return
+    the granted scope (RFC 6749 sections 4.2.2 and 5.1). Off by default.
+    """
+
+    def setUp(self):
+        call_command("creatersakey")
+        self.factory = RequestFactory()
+        self.user = create_fake_user()
+        self.client_no_consent = create_fake_client(
+            response_type="code", is_public=True, require_consent=False
+        )
+        self.client_consent = create_fake_client(response_type="code")
+        self.client_implicit = create_fake_client(
+            response_type="id_token token", require_consent=False
+        )
+
+    def _set_scope(self, client, scope):
+        client.scope = scope
+        client.save()
+
+    def _data(self, client=None, **extra):
+        client = client or self.client_no_consent
+        return dict(
+            {
+                "client_id": client.client_id,
+                "redirect_uri": client.default_redirect_uri,
+                "response_type": next(client.response_type_values()),
+                "scope": "openid profile email phone address",
+                "state": "abc",
+            },
+            **extra,
+        )
+
+    def _code(self, **extra):
+        response = self._auth_request("get", self._data(**extra), is_user_authenticated=True)
+        return Code.objects.get(code=parse_qs(urlsplit(response["Location"]).query)["code"][0])
+
+    def _token_request(self, data):
+        request = self.factory.post(reverse("oidc_provider:token"), data=data)
+        return json.loads(TokenView.as_view()(request).content.decode("utf-8"))
+
+    def _exchange(self, code):
+        return self._token_request(
+            {
+                "grant_type": "authorization_code",
+                "client_id": self.client_no_consent.client_id,
+                "redirect_uri": self.client_no_consent.default_redirect_uri,
+                "code": code.code,
+            }
+        )
+
+    def test_disabled_by_default(self):
+        self._set_scope(self.client_no_consent, ["openid"])
+
+        code = self._code()
+
+        self.assertEqual(code.scope, ["openid", "profile", "email", "phone", "address"])
+        self.assertNotIn("scope", self._exchange(code))
+
+    @override_settings(OIDC_RESTRICT_SCOPES_TO_CLIENT=True)
+    def test_drops_scopes_the_client_cant_get(self):
+        self._set_scope(self.client_no_consent, ["openid", "profile"])
+
+        self.assertEqual(self._code().scope, ["openid", "profile"])
+
+    @override_settings(OIDC_RESTRICT_SCOPES_TO_CLIENT=True)
+    def test_keeps_openid_with_empty_client_scope(self):
+        self._set_scope(self.client_no_consent, [])
+
+        self.assertEqual(self._code().scope, ["openid"])
+
+    @override_settings(OIDC_RESTRICT_SCOPES_TO_CLIENT=True)
+    def test_oauth2_request_doesnt_get_openid(self):
+        self._set_scope(self.client_no_consent, ["read_books"])
+
+        code = self._code(scope="read_books add_books")
+
+        self.assertEqual(code.scope, ["read_books"])
+        self.assertFalse(code.is_authentication)
+
+    @override_settings(OIDC_RESTRICT_SCOPES_TO_CLIENT=True, OIDC_IDTOKEN_INCLUDE_CLAIMS=True)
+    def test_dropped_scopes_dont_return_claims(self):
+        """
+        A client allowed only openid gets no email, phone or address, even when it asks.
+        """
+        self._set_scope(self.client_no_consent, ["openid"])
+
+        response = self._exchange(self._code())
+
+        self.assertEqual(response["scope"], "openid")
+        id_token = jwt.decode(response["id_token"], options={"verify_signature": False})
+        request = self.factory.get(
+            reverse("oidc_provider:userinfo"),
+            HTTP_AUTHORIZATION="Bearer " + response["access_token"],
+        )
+        userinfo_dic = json.loads(userinfo(request).content.decode("utf-8"))
+        for claims in (id_token, userinfo_dic):
+            for claim in ("email", "phone_number", "address", "given_name"):
+                self.assertNotIn(claim, claims)
+        self.assertEqual(set(userinfo_dic), {"sub"})
+
+    @override_settings(OIDC_RESTRICT_SCOPES_TO_CLIENT=True)
+    def test_refresh_response_includes_scope(self):
+        self._set_scope(self.client_no_consent, ["openid", "email"])
+        response = self._exchange(self._code())
+
+        refreshed = self._token_request(
+            {
+                "grant_type": "refresh_token",
+                "client_id": self.client_no_consent.client_id,
+                "refresh_token": response["refresh_token"],
+            }
+        )
+
+        self.assertEqual(refreshed["scope"], "openid email")
+
+    @override_settings(OIDC_RESTRICT_SCOPES_TO_CLIENT=True)
+    @patch("oidc_provider.views.render")
+    def test_consent_page_shows_only_allowed_scopes(self, render_patched):
+        self._set_scope(self.client_consent, ["email"])
+
+        self._auth_request("get", self._data(self.client_consent), is_user_authenticated=True)
+
+        context = render_patched.call_args[0][2]
+        self.assertEqual([scope["scope"] for scope in context["scopes"]], ["email"])
+        self.assertIn('name="scope" type="hidden" value="openid email"', context["hidden_inputs"])
+
+    @override_settings(OIDC_RESTRICT_SCOPES_TO_CLIENT=True)
+    def test_consent_submission_is_restricted_too(self):
+        """
+        Scopes added to the submitted consent form are dropped as well.
+        """
+        self._set_scope(self.client_consent, ["email"])
+        data = self._data(self.client_consent, allow="Accept")
+
+        response = self._auth_request("post", data, is_user_authenticated=True)
+
+        code = parse_qs(urlsplit(response["Location"]).query)["code"][0]
+        self.assertEqual(Code.objects.get(code=code).scope, ["openid", "email"])
+
+    @override_settings(OIDC_RESTRICT_SCOPES_TO_CLIENT=True)
+    def test_implicit_response_includes_scope(self):
+        self._set_scope(self.client_implicit, ["email"])
+
+        response = self._auth_request(
+            "get", self._data(self.client_implicit, nonce="n"), is_user_authenticated=True
+        )
+
+        fragment = parse_qs(urlsplit(response["Location"]).fragment)
+        self.assertEqual(fragment["scope"], ["openid email"])
+        token = Token.objects.get(access_token=fragment["access_token"][0])
+        self.assertEqual(token.scope, ["openid", "email"])
+
+    def test_implicit_response_has_no_scope_by_default(self):
+        response = self._auth_request(
+            "get", self._data(self.client_implicit, nonce="n"), is_user_authenticated=True
+        )
+
+        self.assertNotIn("scope", parse_qs(urlsplit(response["Location"]).fragment))
