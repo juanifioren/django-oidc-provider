@@ -83,6 +83,13 @@ Default is::
 
 Return ``None`` if you want to continue with the flow.
 
+OIDC_BACKCHANNEL_LOGOUT_TIMEOUT
+===============================
+
+OPTIONAL. ``int``. Seconds to wait for each client's Back-Channel Logout URI. See :ref:`sessionmanagement`.
+
+Default is ``5``.
+
 OIDC_CODE_EXPIRE
 ================
 

@@ -163,6 +163,33 @@ class Client(models.Model):
             "enabled."
         ),
     )
+    frontchannel_logout_uri = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        verbose_name=_("Front-Channel Logout URI"),
+        help_text=_(
+            "Client URL loaded in an iframe when the user logs out, so it can end its session."
+            " Same scheme, host and port as one of the redirect URIs."
+        ),
+    )
+    frontchannel_logout_session_required = models.BooleanField(
+        default=False,
+        verbose_name=_("Front-Channel Logout Session Required?"),
+        help_text=_("If enabled, iss and sid are added to the Front-Channel Logout URI."),
+    )
+    backchannel_logout_uri = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        verbose_name=_("Back-Channel Logout URI"),
+        help_text=_("Client URL that receives a Logout Token by POST when the user logs out."),
+    )
+    backchannel_logout_session_required = models.BooleanField(
+        default=False,
+        verbose_name=_("Back-Channel Logout Session Required?"),
+        help_text=_("If enabled, the Logout Token always includes sid."),
+    )
 
     class Meta:
         verbose_name = _("Client")
@@ -230,6 +257,11 @@ class Client(models.Model):
     def default_redirect_uri(self):
         return self.redirect_uris[0] if self.redirect_uris else ""
 
+    @property
+    def has_logout_uri(self):
+        """Whether the client gets Front-Channel or Back-Channel logout notifications."""
+        return bool(self.frontchannel_logout_uri or self.backchannel_logout_uri)
+
 
 class BaseCodeTokenModel(models.Model):
     client = models.ForeignKey(Client, verbose_name=_("Client"), on_delete=models.CASCADE)
@@ -267,6 +299,13 @@ class Code(BaseCodeTokenModel):
     code_challenge = models.CharField(max_length=255, null=True, verbose_name=_("Code Challenge"))
     code_challenge_method = models.CharField(
         max_length=255, null=True, verbose_name=_("Code Challenge Method")
+    )
+    sid = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        verbose_name=_("Session ID"),
+        help_text=_("The sid for the ID Token, for clients with a logout URI."),
     )
 
     class Meta:

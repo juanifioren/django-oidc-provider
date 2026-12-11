@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>End Session Completed</title>
+    <script>
+        // Go on once every client page has loaded, or after 5 seconds at most.
+        var oidcPending = {{ logout_uris|length }};
+        function oidcContinue() {
+            var link = document.getElementById("oidc-continue");
+            if (link) { window.location.replace(link.href); }
+        }
+        function oidcLoaded() {
+            oidcPending -= 1;
+            if (oidcPending <= 0) { oidcContinue(); }
+        }
+        setTimeout(oidcContinue, 5000);
+    </script>
+</head>
+<body>
+    <h1>End Session Completed</h1>
+    <p>You've been logged out.</p>
+    {% if next_page %}<p><a id="oidc-continue" href="{{ next_page }}">Continue</a></p>{% endif %}
+    {% for uri in logout_uris %}<iframe src="{{ uri }}" onload="oidcLoaded()" style="display:none" width="0" height="0"></iframe>
+    {% endfor %}
+</body>
+</html>

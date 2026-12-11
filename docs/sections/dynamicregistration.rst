@@ -64,6 +64,7 @@ Supported metadata
 * ``client_name``, ``client_uri``, ``tos_uri``: saved as the client's name, website URL and terms URL.
 * ``contacts``: the first one is saved as the client's contact email.
 * ``post_logout_redirect_uris``: see :ref:`sessionmanagement`.
+* ``frontchannel_logout_uri``, ``frontchannel_logout_session_required``, ``backchannel_logout_uri``, ``backchannel_logout_session_required``: see Front-Channel and Back-Channel Logout in :ref:`sessionmanagement`. They're returned in the response when set.
 
 Metadata the provider can't honor, like ``jwks``, ``jwks_uri``, ``request_uris``, encryption algorithms, ``private_key_jwt`` or a ``pairwise`` ``subject_type``, is rejected with ``invalid_client_metadata``, so the client doesn't expect a behavior it won't get. Other informational metadata (``logo_uri``, ``policy_uri``, ``software_id``...) is ignored.
 

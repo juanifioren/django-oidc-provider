@@ -9,6 +9,7 @@ from django.http import JsonResponse
 
 from oidc_provider import settings
 from oidc_provider.lib.errors import ClientRegistrationError
+from oidc_provider.lib.utils.logout import validate_logout_uri
 from oidc_provider.models import RESPONSE_TYPE_CHOICES
 from oidc_provider.models import Client
 from oidc_provider.models import ResponseType
@@ -104,6 +105,7 @@ class RegistrationEndpoint:
         for uri in self.redirect_uris:
             self._validate_redirect_uri(uri, implicit)
         self.post_logout_redirect_uris = self._get_uri_list("post_logout_redirect_uris")
+        self._get_logout_metadata()
 
         self.client_name = self._get_string("client_name", max_length=100)
         self.client_uri = self._get_string("client_uri", max_length=255)
@@ -131,6 +133,8 @@ class RegistrationEndpoint:
         client.client_id = self._generate_client_id()
         client.redirect_uris = self.redirect_uris
         client.post_logout_redirect_uris = self.post_logout_redirect_uris
+        for name, value in self.logout_metadata.items():
+            setattr(client, name, value)
         # The scope field gives access to client_credentials and introspection, so it is
         # never taken from the request. Use the processing hook to set it if needed.
 
@@ -163,6 +167,9 @@ class RegistrationEndpoint:
             dic["client_secret_expires_at"] = 0
         if client.post_logout_redirect_uris:
             dic["post_logout_redirect_uris"] = client.post_logout_redirect_uris
+        for name in self.logout_metadata:
+            if getattr(client, name):
+                dic[name] = getattr(client, name)
         if client.website_url:
             dic["client_uri"] = client.website_url
         if client.terms_url:
@@ -196,6 +203,30 @@ class RegistrationEndpoint:
                 f"{name} must be a string of at most {max_length} characters.",
             )
         return value
+
+    def _get_logout_metadata(self):
+        """
+        Front-Channel Logout 1.0 (section 2) and Back-Channel Logout 1.0 (section 2.2) metadata.
+        """
+        self.logout_metadata = {}
+        for name, redirect_uris in (
+            ("frontchannel_logout_uri", self.redirect_uris),
+            ("backchannel_logout_uri", None),
+        ):
+            uri = self._get_string(name, max_length=255)
+            if uri:
+                error = validate_logout_uri(uri, name, self.client_type, redirect_uris)
+                if error:
+                    raise ClientRegistrationError("invalid_client_metadata", error)
+            self.logout_metadata[name] = uri
+
+            name = name.replace("_uri", "_session_required")
+            value = self.metadata.get(name, False)
+            if not isinstance(value, bool):
+                raise ClientRegistrationError(
+                    "invalid_client_metadata", f"{name} must be a boolean."
+                )
+            self.logout_metadata[name] = value
 
     def _get_response_types(self):
         values = self.metadata.get("response_types", ["code"])

@@ -32,6 +32,8 @@ Properties
 
   By default it is **not** checked in the authorization code, implicit or hybrid flows, where the scopes come from the request and the user's consent. Enable ``OIDC_RESTRICT_SCOPES_TO_CLIENT`` to also drop requested scopes that aren't in this list there.
 * ``require_consent``: If disabled, the Server will never ask the user for consent (unless the request uses ``prompt=consent``). This applies to public clients too. Public clients cannot authenticate, so disabling consent for one means any app that can use its ``client_id`` and a registered redirect URI gets authorized without the user being asked (see `RFC 6749 section 10.2 <https://www.rfc-editor.org/rfc/rfc6749#section-10.2>`_). Only disable it for public clients you trust, ideally with ``https`` redirect URIs.
+* ``frontchannel_logout_uri`` and ``frontchannel_logout_session_required``: see Front-Channel Logout in :ref:`sessionmanagement`.
+* ``backchannel_logout_uri`` and ``backchannel_logout_session_required``: see Back-Channel Logout in :ref:`sessionmanagement`.
 * ``reuse_consent``: If enabled, the Server will save the user consent given to a specific client, so that user won't be prompted for the same authorization multiple times. For public clients this only applies to the implicit flow (``id_token``, ``id_token token``), because a public client using ``code`` can't prove it is the client the user approved before (`RFC 8252 section 8.6 <https://www.rfc-editor.org/rfc/rfc8252#section-8.6>`_).
 
 Optional information:

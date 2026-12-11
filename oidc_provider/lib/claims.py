@@ -36,7 +36,18 @@ STANDARD_CLAIMS = {
 
 # Claims in the ID Token itself, besides the user claims.
 # See https://openid.net/specs/openid-connect-core-1_0.html#IDToken
-ID_TOKEN_CLAIMS = ["sub", "iss", "aud", "exp", "iat", "auth_time", "nonce", "at_hash", "c_hash"]
+ID_TOKEN_CLAIMS = [
+    "sub",
+    "iss",
+    "aud",
+    "exp",
+    "iat",
+    "auth_time",
+    "nonce",
+    "at_hash",
+    "c_hash",
+    "sid",
+]
 
 
 class ScopeClaims:

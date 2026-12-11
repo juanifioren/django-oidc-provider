@@ -237,6 +237,7 @@ class TokenEndpoint:
                 at_hash=token.at_hash,
                 request=self.request,
                 scope=token.scope,
+                sid=self.code.sid,
             )
         else:
             id_token_dic = {}
@@ -294,6 +295,8 @@ class TokenEndpoint:
                 # auth_time must be the time of the original authentication
                 # (OIDC Core 12.2), not the user's latest login.
                 auth_time=self.token.id_token.get("auth_time"),
+                # Same OP session, so the same sid.
+                sid=self.token.id_token.get("sid", ""),
             )
         else:
             id_token_dic = {}

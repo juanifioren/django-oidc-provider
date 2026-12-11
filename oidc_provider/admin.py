@@ -7,6 +7,7 @@ from django.forms import ModelForm
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
+from oidc_provider.lib.utils.logout import validate_logout_uri
 from oidc_provider.lib.utils.sanitization import sanitize_client_id
 from oidc_provider.models import CLIENT_SECRET_HASH_PREFIX
 from oidc_provider.models import Client
@@ -71,7 +72,22 @@ class ClientForm(ModelForm):
                     )
                 }
             )
+        self._clean_logout_uris(cleaned_data)
         return cleaned_data
+
+    def _clean_logout_uris(self, cleaned_data):
+        client_type = cleaned_data.get("client_type")
+        redirect_uris = (cleaned_data.get("_redirect_uris") or "").splitlines()
+        for name, uris in (
+            ("frontchannel_logout_uri", redirect_uris),
+            ("backchannel_logout_uri", None),
+        ):
+            uri = cleaned_data.get(name)
+            if not uri:
+                continue
+            error = validate_logout_uri(uri, name, client_type, uris)
+            if error:
+                self.add_error(name, error)
 
 
 @admin.register(Client)
@@ -107,7 +123,13 @@ class ClientAdmin(admin.ModelAdmin):
         [
             _("Session Management"),
             {
-                "fields": ("_post_logout_redirect_uris",),
+                "fields": (
+                    "_post_logout_redirect_uris",
+                    "frontchannel_logout_uri",
+                    "frontchannel_logout_session_required",
+                    "backchannel_logout_uri",
+                    "backchannel_logout_session_required",
+                ),
             },
         ],
     ]

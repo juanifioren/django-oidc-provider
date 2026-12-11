@@ -84,3 +84,16 @@ end_session_failed.html
 =======================
 
 Read more at :doc:`Session Management > Other scenarios <../sections/sessionmanagement>` section.
+
+end_session_frontchannel.html
+=============================
+
+Shown after the logout when the user logged in to clients with a Front-Channel Logout URI. It loads each URI in a hidden iframe and then goes to the ``post_logout_redirect_uri`` with a script, with a link for browsers without JavaScript. It gets this context::
+
+    {
+        'logout_uris': 'the Front-Channel Logout URIs to load',
+        'next_page': 'where to go after, or None',
+        'client': 'the client that started the logout, or None'
+    }
+
+If you override it, keep the iframes. Read more at :doc:`Session Management > Front-Channel Logout <../sections/sessionmanagement>`.

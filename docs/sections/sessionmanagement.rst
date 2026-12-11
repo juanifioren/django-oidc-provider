@@ -81,6 +81,55 @@ Logging out ends the user's session at the OP, so the next authorization request
 
 ``client`` is only set when the logout request had a valid ``id_token_hint``.
 
+Front-Channel Logout
+====================
+
+With `Front-Channel Logout 1.0 <https://openid.net/specs/openid-connect-frontchannel-1_0.html>`_, when the user logs out at the OP, the browser loads a page of each client they logged in to during that session, so the clients can end their own sessions too.
+
+Set the client's ``frontchannel_logout_uri`` in the admin (or with :ref:`dynamic registration <dynamicregistration>`). It must be an absolute ``https`` URL (``http`` is allowed for confidential clients) without a fragment, with the same scheme, host and port as one of the client's redirect URIs. If ``frontchannel_logout_session_required`` is enabled, the OP adds ``iss`` and ``sid`` to it::
+
+    https://rp.example.com/frontchannel-logout?iss=https%3A%2F%2Fop.example.com&sid=dfsly1Ky-yJIUEGpAGsOpuORpI-3Xp9VncoCOjBMsaU
+
+How it works:
+
+* Clients with a Front-Channel or Back-Channel Logout URI get a ``sid`` (session ID) claim in their ID Tokens. It's the same for every client in the user's OP session, and it's kept on refresh. Clients without a logout URI get the same ID Tokens as before.
+* The OP remembers, in the user's session, which of those clients the user logged in to.
+* When the user logs out through the ``end_session_endpoint`` (including the logout consent prompt), the OP renders ``oidc_provider/end_session_frontchannel.html`` instead of redirecting. It loads each client's ``frontchannel_logout_uri`` in a hidden iframe, then goes to the ``post_logout_redirect_uri`` once they load (or after 5 seconds). With no redirect URI it just shows the logged-out message.
+
+If no client with a ``frontchannel_logout_uri`` was used in the session, the logout works exactly as before.
+
+On the client side, the page should end the session with that ``sid`` (after checking ``iss``), and must be allowed to load in an iframe from the OP (no ``X-Frame-Options: DENY``). Browsers that block third-party cookies won't send the client's cookies in that iframe when the client is on a different site than the OP, so prefer ``frontchannel_logout_session_required`` and the ``sid``, or use Back-Channel Logout.
+
+Back-Channel Logout
+===================
+
+With `Back-Channel Logout 1.0 <https://openid.net/specs/openid-connect-backchannel-1_0.html>`_, the OP sends a request straight to each client's server, without the browser. It works even when the client's cookies are blocked or the client's pages aren't open.
+
+Set the client's ``backchannel_logout_uri``. It must be an absolute ``https`` URL (``http`` is allowed for confidential clients) without a fragment. When the user logs out through the ``end_session_endpoint``, each client with this URI that the user logged in to during the session gets a ``POST`` with a ``logout_token`` form parameter.
+
+The Logout Token is a JWT signed like the client's ID Tokens (``RS256`` or ``HS256``), with the ``typ`` header ``logout+jwt``::
+
+    {
+        "iss": "https://op.example.com",
+        "sub": "248289761001",
+        "aud": "client_id",
+        "iat": 1797009640,
+        "exp": 1797009760,
+        "jti": "1cfbb56ace86491ea631d0b5df112b37",
+        "events": {"http://schemas.openid.net/event/backchannel-logout": {}},
+        "sid": "dfsly1Ky-yJIUEGpAGsOpuORpI-3Xp9VncoCOjBMsaU"
+    }
+
+It always has ``sub`` and ``sid``, so ``backchannel_logout_session_required`` is always met. The client must validate it as the `spec <https://openid.net/specs/openid-connect-backchannel-1_0.html#Validation>`_ says and end the matching sessions.
+
+The requests are sent in parallel, don't follow redirects, and time out after ``OIDC_BACKCHANNEL_LOGOUT_TIMEOUT`` seconds (default ``5``). A client that's down or returns an error never blocks the logout: the failure is logged as a warning by the ``oidc_provider.lib.utils.logout`` logger.
+
+**Limits**
+
+Both kinds of logout are only sent when the user logs out through the ``end_session_endpoint``. Logging out with Django's own ``LogoutView``, or a session that expires, doesn't notify clients. To log users out everywhere from your own logout view, redirect them to the ``end_session_endpoint`` instead.
+
+Discovery lists ``frontchannel_logout_supported``, ``frontchannel_logout_session_supported``, ``backchannel_logout_supported`` and ``backchannel_logout_session_supported``.
+
 Example RP iframe
 =================
 
