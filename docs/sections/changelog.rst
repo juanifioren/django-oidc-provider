@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 Unreleased
 ==========
 
+* Fixed: CORS preflight (``OPTIONS``) requests to the userinfo endpoint no longer get a 401, so browser apps can send the access token in the ``Authorization`` header. ``protected_resource_view`` has a new ``unprotected_methods`` argument for this. Thanks @zvyn (#304, #321).
 * Added: The access token can be sent in a form-encoded POST body to the userinfo endpoint and ``protected_resource_view`` views (RFC 6750, section 2.2) (#243).
 * Fixed: ``WWW-Authenticate`` headers on token errors now start with the ``Bearer`` scheme, as RFC 6750 section 3 requires.
 * Fixed: The end session endpoint now verifies ``id_token_hint``: its signature, its issuer, and that it belongs to the logged-in user. Before, any JWT with a known ``client_id`` as ``aud`` logged the user out without the confirmation prompt. Invalid hints now show the prompt; expired ones are still accepted (RP-Initiated Logout 1.0, section 2).
