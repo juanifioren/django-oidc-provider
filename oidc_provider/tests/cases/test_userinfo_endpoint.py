@@ -2,8 +2,11 @@ import json
 from datetime import timedelta
 from urllib.parse import urlencode
 
+from django.contrib.auth.models import User
+from django.test import Client as HttpClient
 from django.test import RequestFactory
 from django.test import TestCase
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -238,3 +241,57 @@ class UserInfoTestCase(TestCase):
         self.assertEqual(response.status_code, 200)
         for key, value in expected_headers.items():
             self.assertEqual(response[key], value)
+
+
+CACHE_MIDDLEWARE = [
+    "django.middleware.cache.UpdateCacheMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.middleware.cache.FetchFromCacheMiddleware",
+]
+
+
+@override_settings(
+    MIDDLEWARE=CACHE_MIDDLEWARE,
+    CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}},
+)
+class UserInfoCacheTestCase(TestCase):
+    """
+    With Django's site-wide cache, a userinfo GET must not be cached and served for
+    another token (#343).
+    """
+
+    def setUp(self):
+        self.client_app = create_fake_client(response_type="code")
+
+    def _token_for(self, username):
+        user = User.objects.create_user(username=username, email=f"{username}@example.com")
+        token = create_token(user=user, client=self.client_app, scope=["openid", "email"])
+        token.id_token = create_id_token(
+            token=token, user=user, aud=self.client_app.client_id, scope=["openid", "email"]
+        )
+        token.save()
+        return token
+
+    def _get(self, token):
+        return HttpClient().get(
+            reverse("oidc_provider:userinfo"), HTTP_AUTHORIZATION=f"Bearer {token.access_token}"
+        )
+
+    def test_each_token_gets_its_own_user(self):
+        alice = self._token_for("alice")
+        bob = self._token_for("bob")
+
+        for token, email in ((alice, "alice@example.com"), (bob, "bob@example.com")):
+            response = self._get(token)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(json.loads(response.content.decode("utf-8"))["email"], email)
+
+    def test_never_cache_headers(self):
+        response = self._get(self._token_for("alice"))
+
+        cache_control = response["Cache-Control"]
+        for directive in ("no-store", "no-cache", "private", "max-age=0"):
+            self.assertIn(directive, cache_control)
+        self.assertIn("Authorization", response["Vary"])

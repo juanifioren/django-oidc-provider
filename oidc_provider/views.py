@@ -17,6 +17,8 @@ from django.middleware.csrf import CsrfViewMiddleware
 from django.shortcuts import render
 from django.template.loader import render_to_string
 from django.urls import reverse
+from django.utils.cache import add_never_cache_headers
+from django.utils.cache import patch_vary_headers
 from django.utils.decorators import method_decorator
 from django.utils.module_loading import import_string
 from django.views.decorators.clickjacking import xframe_options_exempt
@@ -327,8 +329,9 @@ class AuthorizeView(View):
             "params": query + parse_qsl(fragment, keep_blank_values=True),
         }
         response = render(request, OIDC_TEMPLATES["form_post"], context)
-        # It carries codes and tokens.
-        response["Cache-Control"] = "no-store"
+        # It carries codes and tokens. "private" also keeps Django < 5.0's cache
+        # middleware from storing it.
+        add_never_cache_headers(response)
         response["Pragma"] = "no-cache"
         return response
 
@@ -397,8 +400,11 @@ def userinfo(request, *args, **kwargs):
     """
 
     def set_headers(response):
-        response["Cache-Control"] = "no-store"
+        # The response depends on the access token, so caches must not share it. Django's
+        # cache middleware before 5.0 ignores "no-store", but skips "private" responses.
+        add_never_cache_headers(response)
         response["Pragma"] = "no-cache"
+        patch_vary_headers(response, ["Authorization"])
         cors_allow_any(request, response)
         return response
 

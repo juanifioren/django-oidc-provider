@@ -1905,7 +1905,8 @@ class FormPostResponseModeTestCase(TestCase, AuthorizeEndpointMixin):
 
     def _form(self, response):
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response["Cache-Control"], "no-store")
+        for directive in ("no-store", "private"):
+            self.assertIn(directive, response["Cache-Control"])
         parser = FormParser()
         parser.feed(response.content.decode("utf-8"))
         self.assertEqual(parser.method, "post")
