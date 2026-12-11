@@ -5,8 +5,10 @@ Changelog
 
 All notable changes to this project will be documented in this file.
 
-Unreleased
-==========
+1.0.0
+=====
+
+*2026-12-11*
 
 * Changed: Packaging moved from ``setup.py`` to ``pyproject.toml`` (PEP 517/621), built with Hatchling. The package contents are the same, and now include the test cases (``oidc_provider/tests/cases``), which were left out before. PyPI now shows the README as the project description. ``oidc_provider.version`` is unchanged. Build with ``python -m build`` or ``uv build``. Thanks @akx (#457).
 * Added: `OpenID Connect Front-Channel Logout 1.0 <https://openid.net/specs/openid-connect-frontchannel-1_0.html>`_ and `Back-Channel Logout 1.0 <https://openid.net/specs/openid-connect-backchannel-1_0.html>`_. Clients get four new fields (``frontchannel_logout_uri``, ``backchannel_logout_uri`` and their ``*_session_required`` flags), also accepted by dynamic registration. When the user logs out through the ``end_session_endpoint``, the clients they used in that session are notified: in hidden iframes (new ``end_session_frontchannel.html`` template) or with a Logout Token sent by POST. Clients with a logout URI get a ``sid`` claim in their ID Tokens. New ``OIDC_BACKCHANNEL_LOGOUT_TIMEOUT`` setting. Clients without a logout URI work exactly as before (#120, #325).
