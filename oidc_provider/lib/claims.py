@@ -34,7 +34,16 @@ STANDARD_CLAIMS = {
 }
 
 
+# Claims in the ID Token itself, besides the user claims.
+# See https://openid.net/specs/openid-connect-core-1_0.html#IDToken
+ID_TOKEN_CLAIMS = ["sub", "iss", "aud", "exp", "iat", "auth_time", "nonce", "at_hash", "c_hash"]
+
+
 class ScopeClaims(object):
+    # Names of the claims returned by the scope_ methods, listed in discovery's
+    # claims_supported. They can't be found automatically, since they're built per user.
+    claims_supported = []
+
     def __init__(self, token):
         self.user = token.user
         claims = copy.deepcopy(STANDARD_CLAIMS)
@@ -90,6 +99,19 @@ class ScopeClaims(object):
         return aux_dic
 
     @classmethod
+    def get_scopes_supported(cls):
+        """
+        Return the scopes with a scope_ method or an info_ property in the class.
+        """
+        return sorted(
+            {
+                name.split("_", 1)[1]
+                for name in dir(cls)
+                if name.startswith("scope_") or name.startswith("info_")
+            }
+        )
+
+    @classmethod
     def get_scopes_info(cls, scopes=None):
         if scopes is None:
             scopes = []
@@ -116,6 +138,8 @@ class StandardScopeClaims(ScopeClaims):
     Based on OpenID Standard Claims.
     See: http://openid.net/specs/openid-connect-core-1_0.html#StandardClaims
     """
+
+    claims_supported = list(STANDARD_CLAIMS)
 
     info_profile = (
         _("Basic profile"),
@@ -200,3 +224,39 @@ class StandardScopeClaims(ScopeClaims):
         }
 
         return dic
+
+
+def _extra_scope_claims_class():
+    if settings.get("OIDC_EXTRA_SCOPE_CLAIMS"):
+        return settings.get("OIDC_EXTRA_SCOPE_CLAIMS", import_str=True)
+    return None
+
+
+def _unique(values):
+    return list(dict.fromkeys(values))
+
+
+def get_scopes_supported():
+    """
+    Scopes for discovery's scopes_supported: openid, the standard scopes and the
+    ones from OIDC_EXTRA_SCOPE_CLAIMS.
+    See https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderMetadata
+    """
+    scopes = ["openid"] + StandardScopeClaims.get_scopes_supported()
+    extra = _extra_scope_claims_class()
+    if extra:
+        scopes += extra.get_scopes_supported()
+    return _unique(scopes)
+
+
+def get_claims_supported():
+    """
+    Claims for discovery's claims_supported: the ID Token claims, the standard claims
+    and the claims_supported of OIDC_EXTRA_SCOPE_CLAIMS.
+    See https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderMetadata
+    """
+    claims = ID_TOKEN_CLAIMS + StandardScopeClaims.claims_supported
+    extra = _extra_scope_claims_class()
+    if extra:
+        claims += list(getattr(extra, "claims_supported", []))
+    return _unique(claims)

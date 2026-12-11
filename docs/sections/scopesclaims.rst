@@ -87,6 +87,9 @@ Inside your oidc_provider_settings.py file add the following class::
 
     class CustomScopeClaims(ScopeClaims):
 
+        # Claims returned by your scope_ methods, listed in discovery.
+        claims_supported = ['bar']
+
         info_foo = (
             _(u'Foo'),
             _(u'Some description for the scope.'),
@@ -111,6 +114,14 @@ Inside your oidc_provider_settings.py file add the following class::
 
 .. note::
     If a field is empty or ``None`` inside the dictionary you return on the ``scope_scopename`` method, it will be cleaned from the response.
+
+Scopes and claims in discovery
+==============================
+
+The discovery document lists your scopes in ``scopes_supported`` and your claims in ``claims_supported`` (`spec <https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderMetadata>`_). You don't have to configure anything for the standard ones.
+
+* ``scopes_supported`` has ``openid``, the standard scopes, and every scope with a ``scope_`` method or an ``info_`` property in your ``OIDC_EXTRA_SCOPE_CLAIMS`` class.
+* ``claims_supported`` has the ID Token claims (``sub``, ``iss``, ``aud``, ...), the standard claims, and the ``claims_supported`` list of your ``OIDC_EXTRA_SCOPE_CLAIMS`` class. Custom claims are built per user, so they can't be found automatically: list them there, as in the example above. Claims added with ``OIDC_IDTOKEN_PROCESSING_HOOK`` can go there too.
 
 Include claims in the ID Token
 ==============================

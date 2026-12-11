@@ -33,6 +33,8 @@ from oidc_provider import settings
 from oidc_provider import signals
 from oidc_provider.compat import get_attr_or_callable
 from oidc_provider.lib.claims import StandardScopeClaims
+from oidc_provider.lib.claims import get_claims_supported
+from oidc_provider.lib.claims import get_scopes_supported
 from oidc_provider.lib.endpoints.authorize import AuthorizeEndpoint
 from oidc_provider.lib.endpoints.introspection import TokenIntrospectionEndpoint
 from oidc_provider.lib.endpoints.registration import RegistrationEndpoint
@@ -417,6 +419,7 @@ class ProviderInfoView(View):
         dic["end_session_endpoint"] = site_url + reverse("oidc_provider:end-session")
         dic["introspection_endpoint"] = site_url + reverse("oidc_provider:token-introspection")
 
+        dic["scopes_supported"] = get_scopes_supported()
         dic["response_types_supported"] = self.types_supported
 
         dic["jwks_uri"] = site_url + reverse("oidc_provider:jwks")
@@ -427,6 +430,8 @@ class ProviderInfoView(View):
         dic["subject_types_supported"] = ["public"]
 
         dic["token_endpoint_auth_methods_supported"] = ["client_secret_post", "client_secret_basic"]
+
+        dic["claims_supported"] = get_claims_supported()
 
         dic["request_parameter_supported"] = False
         dic["request_uri_parameter_supported"] = False

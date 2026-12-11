@@ -12,7 +12,12 @@ except ImportError:
     from django.core.urlresolvers import reverse
 
 from oidc_provider.lib.utils.common import get_issuer
+from oidc_provider.lib.utils.token import create_id_token
+from oidc_provider.lib.utils.token import create_token
+from oidc_provider.tests.app.utils import create_fake_client
+from oidc_provider.tests.app.utils import create_fake_user
 from oidc_provider.views import ProviderInfoView
+from oidc_provider.views import userinfo
 
 
 class ProviderInfoTestCase(TestCase):
@@ -69,6 +74,69 @@ class ProviderInfoTestCase(TestCase):
         self.assertFalse(dic["request_parameter_supported"])
         # Defaults to true when missing, so it must be sent.
         self.assertFalse(dic["request_uri_parameter_supported"])
+
+    def _discovery(self):
+        request = self.factory.get(reverse("oidc_provider:provider-info"))
+        return json.loads(ProviderInfoView.as_view()(request).content.decode("utf-8"))
+
+    def test_scopes_and_claims_supported(self):
+        """
+        Discovery lists the supported scopes and claims, both RECOMMENDED.
+        See https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderMetadata
+        """
+        dic = self._discovery()
+
+        self.assertEqual(
+            dic["scopes_supported"],
+            ["openid", "address", "email", "offline_access", "phone", "profile"],
+        )
+        for claim in ("sub", "iss", "auth_time", "nonce", "name", "email", "address"):
+            self.assertIn(claim, dic["claims_supported"])
+        self.assertEqual(len(dic["claims_supported"]), len(set(dic["claims_supported"])))
+
+    @override_settings(OIDC_EXTRA_SCOPE_CLAIMS="oidc_provider.tests.app.utils.FakeScopeClaims")
+    def test_extra_scopes_and_claims_supported(self):
+        dic = self._discovery()
+
+        self.assertEqual(dic["scopes_supported"][0], "openid")
+        self.assertIn("pizza", dic["scopes_supported"])
+        self.assertIn("email", dic["scopes_supported"])
+        self.assertIn("pizza", dic["claims_supported"])
+        self.assertIn("email", dic["claims_supported"])
+
+    @override_settings(
+        OIDC_USERINFO="oidc_provider.tests.app.utils.full_userinfo",
+        OIDC_EXTRA_SCOPE_CLAIMS="oidc_provider.tests.app.utils.FakeScopeClaims",
+        OIDC_IDTOKEN_INCLUDE_CLAIMS=True,
+    )
+    def test_claims_supported_lists_every_claim_returned(self):
+        """
+        Every claim the userinfo endpoint and the ID Token can return is listed.
+        """
+        claims_supported = self._discovery()["claims_supported"]
+        user = create_fake_user()
+        client = create_fake_client(response_type="code")
+        scope = ["openid", "profile", "email", "phone", "address", "pizza"]
+        token = create_token(user=user, client=client, scope=scope)
+        token.id_token = create_id_token(
+            token=token,
+            user=user,
+            aud=client.client_id,
+            nonce="nonce",
+            at_hash="at_hash",
+            c_hash="c_hash",
+            scope=scope,
+        )
+        token.save()
+
+        request = self.factory.get(reverse("oidc_provider:userinfo"))
+        request.META["HTTP_AUTHORIZATION"] = "Bearer " + token.access_token
+        userinfo_dic = json.loads(userinfo(request).content.decode("utf-8"))
+
+        self.assertIn("phone_number", userinfo_dic)
+        self.assertEqual(set(userinfo_dic) - set(claims_supported), set())
+        self.assertIn("c_hash", token.id_token)
+        self.assertEqual(set(token.id_token) - set(claims_supported), set())
 
     @override_settings(OIDC_DISCOVERY_CACHE_ENABLE=True)
     @patch("oidc_provider.views.ProviderInfoView._build_cache_key")
