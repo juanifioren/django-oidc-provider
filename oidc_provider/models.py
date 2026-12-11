@@ -1,5 +1,4 @@
 import base64
-import binascii
 import hmac
 import json
 from hashlib import md5
@@ -32,6 +31,16 @@ JWT_ALGS = [
 ]
 
 CLIENT_SECRET_HASH_PREFIX = "sha256$"
+
+
+def left_half_hash(value):
+    """
+    The at_hash / c_hash value: base64url of the left half of the SHA-256 hash of the value.
+    SHA-256 matches both supported ID Token algorithms (HS256 and RS256).
+    See https://openid.net/specs/openid-connect-core-1_0.html#HybridIDToken
+    """
+    digest = sha256(value.encode("ascii")).digest()
+    return base64.urlsafe_b64encode(digest[: len(digest) // 2]).rstrip(b"=").decode("ascii")
 
 
 def hash_client_secret(raw):
@@ -259,6 +268,10 @@ class Code(BaseCodeTokenModel):
     def __str__(self):
         return "{0} - {1}".format(self.client, self.code)
 
+    @property
+    def c_hash(self):
+        return left_half_hash(self.code)
+
 
 class Token(BaseCodeTokenModel):
     user = models.ForeignKey(
@@ -297,15 +310,7 @@ class Token(BaseCodeTokenModel):
     def at_hash(self):
         # Hash what the client receives: the JWT access token when one was issued.
         access_token = getattr(self, "access_token_jwt", None) or self.access_token
-        # @@@ d-o-p only supports 256 bits (change this if that changes)
-        hashed_access_token = sha256(access_token.encode("ascii")).hexdigest().encode("ascii")
-        return (
-            base64.urlsafe_b64encode(
-                binascii.unhexlify(hashed_access_token[: len(hashed_access_token) // 2])
-            )
-            .rstrip(b"=")
-            .decode("ascii")
-        )
+        return left_half_hash(access_token)
 
 
 class UserConsent(BaseCodeTokenModel):

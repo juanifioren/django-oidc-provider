@@ -114,14 +114,21 @@ class AuthorizeEndpoint(object):
             logger.debug("[Authorize] Missing openid scope.")
             raise AuthorizeError(self.params["redirect_uri"], "invalid_scope", self.grant_type)
 
-        # Nonce parameter validation.
-        if self.is_authentication and self.grant_type == "implicit" and not self.params["nonce"]:
-            logger.debug("[Authorize] Missing nonce for implicit flow.")
+        # Nonce parameter validation. Required for the implicit flow and for hybrid
+        # responses that include an ID Token (OIDC Core 3.2.2.1 and 3.3.2.1).
+        nonce_required = self.grant_type == "implicit" or self.params["response_type"] in [
+            "code id_token",
+            "code id_token token",
+        ]
+        if self.is_authentication and nonce_required and not self.params["nonce"]:
+            logger.debug("[Authorize] Missing nonce for %s.", self.params["response_type"])
             raise AuthorizeError(
                 self.params["redirect_uri"],
                 "invalid_request",
                 self.grant_type,
-                description="nonce is required for the implicit flow",
+                description="nonce is required for response_type {0}".format(
+                    self.params["response_type"]
+                ),
             )
 
         # Response type parameter validation. Applies to OAuth2 requests too, so a
@@ -210,6 +217,10 @@ class AuthorizeEndpoint(object):
                     # Include at_hash when access_token is being returned.
                     if "access_token" in query_fragment:
                         kwargs["at_hash"] = token.at_hash
+                    # Include c_hash when the code is returned with the ID Token
+                    # (OIDC Core 3.3.2.11).
+                    if self.grant_type == "hybrid":
+                        kwargs["c_hash"] = code.c_hash
                     id_token_dic = create_id_token(**kwargs)
 
                     # Check if response_type must include id_token in the response.
