@@ -1,3 +1,62 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "django-oidc-provider"
+dynamic = ["version"]
+description = "OpenID Connect Provider implementation for Django."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Juan Ignacio Fiorentino", email = "juanifioren@gmail.com" },
+]
+requires-python = ">=3.10"
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Web Environment",
+    "Framework :: Django",
+    "Framework :: Django :: 3.2",
+    "Framework :: Django :: 4.2",
+    "Framework :: Django :: 5.2",
+    "Framework :: Django :: 6.0",
+    "Framework :: Django :: 6.1",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Internet :: WWW/HTTP",
+    "Topic :: Internet :: WWW/HTTP :: Dynamic Content",
+]
+dependencies = [
+    "PyJWT>=2.8.0",
+    "cryptography>=3.4.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/juanifioren/django-oidc-provider"
+Documentation = "https://django-oidc-provider.readthedocs.io/"
+Changelog = "https://django-oidc-provider.readthedocs.io/en/latest/sections/changelog.html"
+
+[tool.hatch.version]
+path = "oidc_provider/version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["oidc_provider"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/oidc_provider",
+    "/LICENSE",
+    "/README.md",
+]
+
 [tool.ruff]
 line-length = 100
 target-version = "py310"
