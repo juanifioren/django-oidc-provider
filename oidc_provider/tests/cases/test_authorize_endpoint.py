@@ -12,6 +12,7 @@ try:
 except ImportError:
     from urlparse import parse_qs
     from urlparse import urlsplit
+import json
 import uuid
 from unittest.mock import Mock
 from unittest.mock import patch
@@ -42,6 +43,7 @@ from oidc_provider.tests.app.utils import create_fake_client
 from oidc_provider.tests.app.utils import create_fake_user
 from oidc_provider.tests.app.utils import is_code_valid
 from oidc_provider.views import AuthorizeView
+from oidc_provider.views import TokenView
 
 
 class AuthorizeEndpointMixin(object):
@@ -123,7 +125,7 @@ class AuthorizationCodeFlowTestCase(TestCase, AuthorizeEndpointMixin):
         self.assertEqual(response.has_header("Location"), True)
 
         # Should be an 'error' component in query.
-        self.assertIn("error=", response["Location"])
+        self.assertIn("error=unsupported_response_type", response["Location"])
 
     def test_passing_request_parameters_as_jwt_not_supported(self):
         """
@@ -561,6 +563,32 @@ class AuthorizationCodeFlowTestCase(TestCase, AuthorizeEndpointMixin):
         response = self._auth_request("get", data, is_user_authenticated=True)
         self.assertIn("login_required", response["Location"])
 
+    @patch("oidc_provider.views.django_user_logout")
+    def test_prompt_select_account_parameter(self, logout_patched):
+        """
+        prompt=select_account asks the user to pick an account again: the user is
+        logged out and sent to the login page. With prompt=none it returns
+        account_selection_required.
+        See: https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest
+        """
+        data = {
+            "client_id": self.client_code.client_id,
+            "response_type": next(self.client_code.response_type_values()),
+            "redirect_uri": self.client_code.default_redirect_uri,
+            "scope": "openid email",
+            "state": self.state,
+            "prompt": "select_account",
+        }
+
+        response = self._auth_request("get", data, is_user_authenticated=True)
+        self.assertIn(settings.get("OIDC_LOGIN_URL"), response["Location"])
+        logout_patched.assert_called_once()
+
+        data["prompt"] = "none select_account"
+        response = self._auth_request("get", data, is_user_authenticated=True)
+        self.assertIn("error=account_selection_required", response["Location"])
+        self.assertTrue(response["Location"].startswith(self.client_code.default_redirect_uri))
+
     @patch("oidc_provider.views.render")
     def test_prompt_consent_parameter(self, render_patched):
         """
@@ -977,6 +1005,30 @@ class AuthorizationImplicitFlowTestCase(TestCase, AuthorizeEndpointMixin):
         self.assertIn("access_token", response["Location"])
         self.assertIn("id_token", response["Location"])
 
+    def test_implicit_response_has_state_and_no_refresh_token(self):
+        """
+        The implicit response returns state in the fragment and never a refresh token.
+        See: https://openid.net/specs/openid-connect-core-1_0.html#ImplicitAuthResponse
+        """
+        data = {
+            "client_id": self.client_code.client_id,
+            "redirect_uri": self.client_code.default_redirect_uri,
+            "response_type": "id_token token",
+            "scope": "openid email",
+            "state": self.state,
+            "nonce": self.nonce,
+            "allow": "Accept",
+        }
+
+        response = self._auth_request("post", data, is_user_authenticated=True)
+
+        components = urlsplit(response["Location"])
+        self.assertEqual(components.query, "")
+        fragment = parse_qs(components.fragment)
+        self.assertEqual(fragment["state"], [self.state])
+        self.assertEqual(fragment["token_type"], ["bearer"])
+        self.assertNotIn("refresh_token", fragment)
+
 
 class AuthorizationHybridFlowTestCase(TestCase, AuthorizeEndpointMixin):
     """
@@ -990,6 +1042,8 @@ class AuthorizationHybridFlowTestCase(TestCase, AuthorizeEndpointMixin):
         self.client_code_idtoken_token = create_fake_client(
             response_type="code id_token token", is_public=True
         )
+        self.client_code_idtoken = create_fake_client(response_type="code id_token")
+        self.client_code_token = create_fake_client(response_type="code token")
         self.state = uuid.uuid4().hex
         self.nonce = uuid.uuid4().hex
 
@@ -1022,6 +1076,90 @@ class AuthorizationHybridFlowTestCase(TestCase, AuthorizeEndpointMixin):
             url=response["Location"], user=self.user, client=self.client_code_idtoken_token
         )
         self.assertEqual(is_code_ok, True, msg="Code returned is invalid.")
+
+    def _hybrid_fragment(self, client, **extra):
+        data = dict(
+            self.data,
+            client_id=client.client_id,
+            redirect_uri=client.default_redirect_uri,
+            response_type=next(client.response_type_values()),
+            **extra,
+        )
+        response = self._auth_request("post", data, is_user_authenticated=True)
+        components = urlsplit(response["Location"])
+        self.assertEqual(components.query, "")
+        return parse_qs(components.fragment)
+
+    def test_code_idtoken_response(self):
+        """
+        `code id_token` returns a code and an ID Token in the fragment, but no access token.
+        See: https://openid.net/specs/openid-connect-core-1_0.html#HybridAuthResponse
+        """
+        fragment = self._hybrid_fragment(self.client_code_idtoken)
+
+        self.assertIn("code", fragment)
+        self.assertIn("id_token", fragment)
+        self.assertNotIn("access_token", fragment)
+        self.assertEqual(fragment["state"], [self.state])
+        id_token = jwt.decode(fragment["id_token"][0], options={"verify_signature": False})
+        self.assertEqual(id_token["nonce"], self.nonce)
+        self.assertNotIn("at_hash", id_token)
+        self.assertTrue(
+            is_code_valid(
+                "?code=" + fragment["code"][0], user=self.user, client=self.client_code_idtoken
+            )
+        )
+
+    def test_code_token_response(self):
+        """
+        `code token` returns a code and an access token in the fragment, but no ID Token.
+        See: https://openid.net/specs/openid-connect-core-1_0.html#HybridAuthResponse
+        """
+        fragment = self._hybrid_fragment(self.client_code_token)
+
+        self.assertIn("code", fragment)
+        self.assertIn("access_token", fragment)
+        self.assertEqual(fragment["token_type"], ["bearer"])
+        self.assertNotIn("id_token", fragment)
+        self.assertEqual(fragment["state"], [self.state])
+
+    def test_hybrid_code_is_redeemed_at_token_endpoint(self):
+        """
+        The code from a hybrid response is exchanged at the token endpoint, and the
+        ID Token returned there is about the same user and keeps the nonce.
+        See: https://openid.net/specs/openid-connect-core-1_0.html#HybridTokenEndpoint
+        """
+        client = self.client_code_idtoken_token
+        fragment = self._hybrid_fragment(client)
+        front_id_token = jwt.decode(fragment["id_token"][0], options={"verify_signature": False})
+
+        request = self.factory.post(
+            reverse("oidc_provider:token"),
+            data={
+                "client_id": client.client_id,
+                "grant_type": "authorization_code",
+                "code": fragment["code"][0],
+                "redirect_uri": client.default_redirect_uri,
+            },
+        )
+        response = TokenView.as_view()(request)
+
+        self.assertEqual(response.status_code, 200)
+        dic = json.loads(response.content.decode("utf-8"))
+        self.assertIn("access_token", dic)
+        id_token = jwt.decode(dic["id_token"], options={"verify_signature": False})
+        self.assertEqual(id_token["sub"], front_id_token["sub"])
+        self.assertEqual(id_token["aud"], client.client_id)
+        self.assertEqual(id_token["nonce"], self.nonce)
+
+    def test_hybrid_without_openid_scope_is_rejected(self):
+        """
+        Hybrid flows return an ID Token, so they need the openid scope.
+        """
+        data = dict(self.data, scope="email")
+        response = self._auth_request("post", data, is_user_authenticated=True)
+
+        self.assertIn("#error=invalid_scope", response["Location"])
 
     @override_settings(OIDC_TOKEN_EXPIRE=36000)
     def test_access_token_expiration(self):

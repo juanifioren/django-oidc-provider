@@ -476,6 +476,85 @@ class TokenTestCase(TestCase):
         self.assertEqual(id_token1["auth_time"], id_token2["auth_time"])
         self.assertEqual(id_token1["auth_time"], int(original_login.timestamp()))
 
+    def test_refreshed_id_token_keeps_identity_and_drops_nonce(self):
+        """
+        The refreshed ID Token has the same iss, sub and aud as the original one,
+        and no nonce.
+        See https://openid.net/specs/openid-connect-core-1_0.html#RefreshTokenResponse
+        """
+        code = self._create_code()
+        response = self._post_request(self._auth_code_post_data(code=code.code))
+        response_dic1 = json.loads(response.content.decode("utf-8"))
+        id_token1 = decode_id_token(response_dic1["id_token"], self.client)
+        self.assertEqual(id_token1["nonce"], FAKE_NONCE)
+
+        post_data = self._refresh_token_post_data(response_dic1["refresh_token"])
+        response = self._post_request(post_data)
+        response_dic2 = json.loads(response.content.decode("utf-8"))
+        id_token2 = decode_id_token(response_dic2["id_token"], self.client)
+
+        for claim in ("iss", "sub", "aud"):
+            self.assertEqual(id_token1[claim], id_token2[claim])
+        self.assertNotIn("nonce", id_token2)
+
+    def test_refresh_token_of_another_client_is_rejected(self):
+        """
+        A refresh token is bound to the client it was issued to.
+        See https://datatracker.ietf.org/doc/html/rfc6749#section-6
+        """
+        code = self._create_code()
+        response = self._post_request(self._auth_code_post_data(code=code.code))
+        refresh_token = json.loads(response.content.decode("utf-8"))["refresh_token"]
+
+        self.client = create_fake_client(response_type="code")
+        response = self._post_request(self._refresh_token_post_data(refresh_token))
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(json.loads(response.content.decode("utf-8"))["error"], "invalid_grant")
+
+    def test_expired_code_is_rejected(self):
+        """
+        See https://openid.net/specs/openid-connect-core-1_0.html#TokenRequestValidation
+        """
+        code = self._create_code()
+        code.expires_at = timezone.now() - timedelta(seconds=1)
+        code.save()
+
+        response = self._post_request(self._auth_code_post_data(code=code.code))
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(json.loads(response.content.decode("utf-8"))["error"], "invalid_grant")
+
+    def test_code_issued_to_another_client_is_rejected(self):
+        """
+        The code must have been issued to the authenticated client.
+        See https://openid.net/specs/openid-connect-core-1_0.html#TokenRequestValidation
+        """
+        code = self._create_code()
+        self.client = create_fake_client(response_type="code")
+
+        response = self._post_request(self._auth_code_post_data(code=code.code))
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(json.loads(response.content.decode("utf-8"))["error"], "invalid_grant")
+
+    def test_token_responses_are_not_cached(self):
+        """
+        Token responses, successful or not, must not be cached.
+        See https://openid.net/specs/openid-connect-core-1_0.html#TokenResponse
+        """
+        code = self._create_code()
+        response = self._post_request(self._auth_code_post_data(code=code.code))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Cache-Control"], "no-store")
+        self.assertEqual(response["Pragma"], "no-cache")
+
+        # Reusing the code fails, and the error isn't cached either.
+        response = self._post_request(self._auth_code_post_data(code=code.code))
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response["Cache-Control"], "no-store")
+        self.assertEqual(response["Pragma"], "no-cache")
+
     @override_settings(OIDC_REFRESH_TOKEN_EXPIRE=3600)
     def test_refresh_token_expiration(self):
         """
