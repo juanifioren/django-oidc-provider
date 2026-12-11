@@ -1,39 +1,37 @@
 # Example Project
 
-On this example you'll be running your own OIDC provider in a second. This is a Django app with all the necessary things to work with `django-oidc-provider` package.
+A Django project with django-oidc-provider already set up, so you can run your own
+OpenID Connect provider in a minute. It installs the package from the `develop` branch.
 
-It uses Python 3.13 and Django 5.2, and installs the package from the `develop` branch.
-
-## Setup & running using Docker
-
-Build and run the container.
+## Run with Docker
 
 ```bash
-$ docker build -t django-oidc-provider .
-$ docker run -p 8000:8000 --name django-oidc-provider-app django-oidc-provider
+docker build -t django-oidc-provider .
+docker run --rm -p 8000:8000 django-oidc-provider
 ```
 
-Go to http://localhost:8000/ and create your Client. Use `admin:admin` to login.
+## Run without Docker
 
-## Setup & running without Docker
+Needs Python 3.10+.
 
 ```bash
-$ python3.13 -m venv .venv
-$ source .venv/bin/activate
-$ pip install -r requirements.txt
-$ python manage.py migrate
-$ python manage.py creatersakey
-$ python manage.py createsuperuser
-$ python manage.py runserver
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py creatersakey
+DJANGO_SUPERUSER_PASSWORD=admin python manage.py createsuperuser --noinput --username admin --email admin@example.com
+python manage.py runserver
 ```
 
-## Install package for development
+Go to http://localhost:8000 and log in with `admin` / `admin`. The home page shows how
+to register a client and try the flow.
+
+## Use your local copy of the package
+
+To test your own changes instead of the `develop` branch, install the repository in
+editable mode (from this folder):
 
 ```bash
-# Remove the package installed from requirements.txt.
-$ pip uninstall django-oidc-provider
-
-# Go back to django-oidc-provider/ folder and add the package on editable mode.
-$ cd ..
-$ pip install -e .
+pip install -e ..
 ```
