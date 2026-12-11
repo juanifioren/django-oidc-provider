@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 Unreleased
 ==========
 
+* Added: ``scopes_supported`` and ``claims_supported`` in the discovery document, both RECOMMENDED by OpenID Connect Discovery 1.0. They include the standard scopes and claims, plus the scopes of your ``OIDC_EXTRA_SCOPE_CLAIMS`` class and the claims in its new ``claims_supported`` list. Thanks @geoff-va for #337 (#332).
 * Added: The authorize endpoint accepts authorization requests by POST, as OIDC Core 3.1.2.1 requires. A POST without the consent form fields (``csrfmiddlewaretoken``, ``allow`` or the new hidden ``oidc_consent_form`` input) is handled like a GET. The view is now CSRF exempt and checks the CSRF token itself on consent submissions, when ``CsrfViewMiddleware`` is enabled.
 
   **Upgrade note:** custom ``authorize.html`` templates must keep ``{% csrf_token %}`` and ``{{ hidden_inputs }}`` in the form.

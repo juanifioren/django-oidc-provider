@@ -115,7 +115,22 @@ def userinfo(claims, user):
     return claims
 
 
+def full_userinfo(claims, user):
+    """
+    Fake OIDC_USERINFO that fills every standard claim.
+    """
+    for key, value in claims.items():
+        if isinstance(value, dict):
+            for sub_key in value:
+                value[sub_key] = "x"
+        else:
+            claims[key] = "x"
+    return claims
+
+
 class FakeScopeClaims(ScopeClaims):
+    claims_supported = ["pizza"]
+
     info_pizza = (
         "Pizza",
         "Some description for the scope.",
