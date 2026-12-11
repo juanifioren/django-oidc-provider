@@ -316,6 +316,13 @@ class AuthorizeView(View):
 class TokenView(View):
     token_endpoint_class = TokenEndpoint
 
+    def dispatch(self, request, *args, **kwargs):
+        # Browser apps call the token endpoint from their own origin, and it uses no cookies,
+        # so any origin is allowed, without credentials.
+        # See https://datatracker.ietf.org/doc/html/draft-ietf-oauth-browser-based-apps#section-6.3.3.4
+        response = super().dispatch(request, *args, **kwargs)
+        return cors_allow_all_origins(response, request, methods="POST, OPTIONS")
+
     def post(self, request, *args, **kwargs):
         token = self.token_endpoint_class(request)
 

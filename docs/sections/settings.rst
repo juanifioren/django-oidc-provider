@@ -93,7 +93,11 @@ Expressed in seconds. Default is ``10 mins``.
 OIDC_CORS_ENABLE
 ================
 
-OPTIONAL. ``bool``. Add CORS headers to the discovery, JWKS and userinfo responses, so browser apps can call them. Discovery and JWKS allow any origin (``Access-Control-Allow-Origin: *``). Userinfo allows the request's ``Origin`` with credentials, and answers preflight (``OPTIONS``) requests, as the `spec <https://openid.net/specs/openid-connect-core-1_0.html#UserInfo>`_ recommends.
+OPTIONAL. ``bool``. Add CORS headers to the discovery, JWKS, token and userinfo responses, so browser apps can call them.
+
+* Discovery and JWKS allow any origin (``Access-Control-Allow-Origin: *``).
+* The token endpoint allows any origin without credentials, and answers preflight (``OPTIONS``) requests, so browser apps can exchange the code (`OAuth 2.0 for Browser-Based Applications <https://datatracker.ietf.org/doc/html/draft-ietf-oauth-browser-based-apps#section-6.3.3.4>`_). It doesn't use cookies, so this doesn't let other sites do anything they can't already do from a server.
+* Userinfo allows the request's ``Origin`` with credentials, and answers preflight requests, as the `spec <https://openid.net/specs/openid-connect-core-1_0.html#UserInfo>`_ recommends.
 
 Set it to ``False`` when a proxy (like nginx) or `django-cors-headers <https://github.com/adamchainz/django-cors-headers>`_ manages CORS, so responses don't get the headers twice and your CORS policy applies to these endpoints too. The provider then adds no ``Access-Control-*`` headers. Userinfo preflight requests still get a 200 without an access token.
 
