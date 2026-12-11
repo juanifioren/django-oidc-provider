@@ -239,6 +239,30 @@ OPTIONAL. ``int``. Refresh token expiration after its last use. Every refresh is
 
 Expressed in seconds. Default is ``None`` (refresh tokens never expire).
 
+OIDC_REGISTRATION_ENABLE
+========================
+
+OPTIONAL. ``bool``. Enable the dynamic client registration endpoint (``/register``), so clients can register themselves. See :ref:`dynamicregistration`.
+
+Default is ``False``.
+
+OIDC_REGISTRATION_PROCESSING_HOOK
+=================================
+
+OPTIONAL. ``str``. A string with the location of your function. It's called with each new registered client just before it's saved, to change it or to reject the registration by raising ``oidc_provider.lib.errors.ClientRegistrationError``. See :ref:`dynamicregistration`.
+
+The hook function receives the following arguments:
+
+ * ``client``: the unsaved Client object.
+ * ``metadata``: the client metadata dictionary sent in the request.
+ * ``request``: Django request object.
+
+Default is::
+
+    def default_registration_processing_hook(client, metadata, request, **kwargs):
+
+        return client
+
 OIDC_USERINFO
 =============
 

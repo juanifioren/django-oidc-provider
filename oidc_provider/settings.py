@@ -161,6 +161,22 @@ class DefaultSettings(object):
         return "oidc_provider.lib.utils.common.default_access_token_jwt_processing_hook"
 
     @property
+    def OIDC_REGISTRATION_ENABLE(self):
+        """
+        OPTIONAL. Enable the dynamic client registration endpoint, so clients can register
+        themselves. https://openid.net/specs/openid-connect-registration-1_0.html
+        """
+        return False
+
+    @property
+    def OIDC_REGISTRATION_PROCESSING_HOOK(self):
+        """
+        OPTIONAL. A string with the location of your function.
+        Called with each new client just before it is saved, to change it or reject it.
+        """
+        return "oidc_provider.lib.utils.common.default_registration_processing_hook"
+
+    @property
     def OIDC_USERINFO(self):
         """
         OPTIONAL. A string with the location of your function.

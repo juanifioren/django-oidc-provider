@@ -42,6 +42,25 @@ class TokenIntrospectionError(Exception):
     pass
 
 
+class ClientRegistrationError(Exception):
+    """
+    Specific to the dynamic client registration endpoint.
+    See https://datatracker.ietf.org/doc/html/rfc7591#section-3.2.2
+    """
+
+    def __init__(self, error, description="", status=400):
+        self.error = error
+        self.description = description
+        self.status = status
+        super().__init__(error, description)
+
+    def create_dict(self):
+        dic = {"error": self.error}
+        if self.description:
+            dic["error_description"] = self.description
+        return dic
+
+
 class AuthorizeError(Exception):
     _errors = {
         # Oauth2 errors.

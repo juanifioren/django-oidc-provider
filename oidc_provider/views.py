@@ -32,9 +32,11 @@ from oidc_provider.compat import get_attr_or_callable
 from oidc_provider.lib.claims import StandardScopeClaims
 from oidc_provider.lib.endpoints.authorize import AuthorizeEndpoint
 from oidc_provider.lib.endpoints.introspection import TokenIntrospectionEndpoint
+from oidc_provider.lib.endpoints.registration import RegistrationEndpoint
 from oidc_provider.lib.endpoints.token import TokenEndpoint
 from oidc_provider.lib.errors import AuthorizeError
 from oidc_provider.lib.errors import ClientIdError
+from oidc_provider.lib.errors import ClientRegistrationError
 from oidc_provider.lib.errors import RedirectUriError
 from oidc_provider.lib.errors import TokenError
 from oidc_provider.lib.errors import TokenIntrospectionError
@@ -376,6 +378,9 @@ class ProviderInfoView(View):
         if settings.get("OIDC_SESSION_MANAGEMENT_ENABLE"):
             dic["check_session_iframe"] = site_url + reverse("oidc_provider:check-session-iframe")
 
+        if settings.get("OIDC_REGISTRATION_ENABLE"):
+            dic["registration_endpoint"] = site_url + reverse("oidc_provider:register")
+
         return dic
 
     def _build_cache_key(self, request):
@@ -625,3 +630,23 @@ class TokenIntrospectionView(View):
             return self.token_instrospection_endpoint_class.response(dic)
         except TokenIntrospectionError:
             return self.token_instrospection_endpoint_class.response({"active": False})
+
+
+class RegistrationView(View):
+    registration_endpoint_class = RegistrationEndpoint
+
+    @method_decorator(csrf_exempt)
+    def dispatch(self, request, *args, **kwargs):
+        return super(RegistrationView, self).dispatch(request, *args, **kwargs)
+
+    def post(self, request, *args, **kwargs):
+        registration = self.registration_endpoint_class(request)
+
+        try:
+            registration.validate_params()
+            dic = registration.create_response_dic()
+            return self.registration_endpoint_class.response(dic)
+        except ClientRegistrationError as error:
+            return self.registration_endpoint_class.response(
+                error.create_dict(), status=error.status
+            )

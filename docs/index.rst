@@ -6,6 +6,7 @@ This tiny (but powerful!) package can help you to provide out of the box all the
 Also implements the following specifications:
 
 * `OpenID Connect Discovery 1.0 <https://openid.net/specs/openid-connect-discovery-1_0.html>`_
+* `OpenID Connect Dynamic Client Registration 1.0 <https://openid.net/specs/openid-connect-registration-1_0.html>`_
 * `OpenID Connect Session Management 1.0 <https://openid.net/specs/openid-connect-session-1_0.html>`_
 * `OAuth 2.0 for Native Apps <https://tools.ietf.org/html/draft-ietf-oauth-native-apps-01>`_
 * `OAuth 2.0 Resource Owner Password Credentials Grant <https://tools.ietf.org/html/rfc6749#section-4.3>`_
@@ -36,6 +37,7 @@ Contents:
    sections/accesstokens
    sections/sessionmanagement
    sections/tokenintrospection
+   sections/dynamicregistration
    sections/settings
    sections/signals
    sections/logging

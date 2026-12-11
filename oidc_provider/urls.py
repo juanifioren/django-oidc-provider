@@ -30,3 +30,8 @@ if settings.get("OIDC_SESSION_MANAGEMENT_ENABLE"):
             name="check-session-iframe",
         ),
     ]
+
+if settings.get("OIDC_REGISTRATION_ENABLE"):
+    urlpatterns += [
+        re_path(r"^register/?$", views.RegistrationView.as_view(), name="register"),
+    ]

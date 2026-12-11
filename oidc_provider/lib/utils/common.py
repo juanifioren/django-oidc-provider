@@ -178,6 +178,17 @@ def default_introspection_processing_hook(introspection_response, client, id_tok
     return introspection_response
 
 
+def default_registration_processing_hook(client, metadata, request, **kwargs):
+    """
+    Hook to change a dynamically registered client before it is saved, or to reject the
+    registration by raising ClientRegistrationError.
+    :param client: the unsaved Client
+    :param metadata: the client metadata sent in the request
+    :param request: the registration request
+    """
+    return client
+
+
 def get_browser_state_or_default(request):
     """
     Determine value to use as session state.

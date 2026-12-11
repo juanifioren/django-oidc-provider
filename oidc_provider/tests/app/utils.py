@@ -187,3 +187,15 @@ class TestAuthBackend:
 def fake_access_token_jwt_processing_hook(claims, token, request, **kwargs):
     claims["roles"] = ["editors"]
     return claims
+
+
+def fake_registration_processing_hook(client, metadata, request, **kwargs):
+    """
+    Test hook: requires an initial access token and lets it set the client scope.
+    """
+    from oidc_provider.lib.errors import ClientRegistrationError
+
+    if request.META.get("HTTP_AUTHORIZATION") != "Bearer initial-token":
+        raise ClientRegistrationError("invalid_token", "Bad initial access token.", status=401)
+    client.scope = ["openid", "registered"]
+    return client
