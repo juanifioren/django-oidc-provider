@@ -16,7 +16,7 @@ from oidc_provider.models import RSAKey
 from oidc_provider.models import Token
 
 # Cache for loaded RSA keys to avoid repeated PEM parsing
-# Cache is automatically cleaned of stale entries (keys no longer in DB)
+# Cache is automatically cleaned of stale entries (keys that are gone)
 _rsa_key_cache = {}
 
 
@@ -197,42 +197,68 @@ def create_code(
     return code
 
 
-def get_rsa_keys():
+def default_rsa_keys():
     """
-    Return the provider's RSA keys, as published in the JWKS endpoint.
-    Returns a list of keys compatible with PyJWT.
+    Default OIDC_RSA_KEYS_FUNCTION: the keys stored in the RSAKey model.
+    Returns a list of dicts with "kid" and "key" (the private key in PEM format).
+    """
+    return [{"kid": rsakey.kid, "key": rsakey.key} for rsakey in RSAKey.objects.all()]
+
+
+def load_rsa_keys():
+    """
+    Return the keys from OIDC_RSA_KEYS_FUNCTION, parsed and cached.
+    The first one signs the tokens, and all of them are published in the JWKS endpoint.
+    Returns a list of keys compatible with PyJWT (it can be empty).
     """
     keys = []
     current_kids = set()
 
-    for rsakey in RSAKey.objects.all():
-        cache_key = f"rsa_key_{rsakey.kid}"
+    for rsakey in settings.get("OIDC_RSA_KEYS_FUNCTION", import_str=True)():
+        kid = rsakey["kid"]
+        pem = rsakey["key"]
+        if isinstance(pem, str):
+            pem = pem.encode("utf-8")
+
+        cache_key = f"rsa_key_{kid}"
         current_kids.add(cache_key)
 
-        if cache_key not in _rsa_key_cache:
+        cached = _rsa_key_cache.get(cache_key)
+        # Parse again if the PEM changed under the same kid.
+        if cached is None or cached.get("pem") != pem:
             # Load the RSA private key using cryptography (expensive operation)
-            private_key = serialization.load_pem_private_key(
-                rsakey.key.encode("utf-8"),
-                password=None,
-            )
+            private_key = serialization.load_pem_private_key(pem, password=None)
             # Also cache the public key to avoid repeated .public_key() calls
-            public_key = private_key.public_key()
-            _rsa_key_cache[cache_key] = {"private_key": private_key, "public_key": public_key}
+            _rsa_key_cache[cache_key] = {
+                "pem": pem,
+                "private_key": private_key,
+                "public_key": private_key.public_key(),
+            }
 
         key_pair = _rsa_key_cache[cache_key]
         keys.append(
             {
                 "key": key_pair["private_key"],
                 "public_key": key_pair["public_key"],
-                "kid": rsakey.kid,
+                "kid": kid,
                 "algorithm": "RS256",
             }
         )
 
-    # Clean up stale cache entries (keys that no longer exist in DB)
+    # Clean up stale cache entries (keys that are gone)
     stale_keys = set(_rsa_key_cache.keys()) - current_kids
     for stale_key in stale_keys:
         del _rsa_key_cache[stale_key]
+
+    return keys
+
+
+def get_rsa_keys():
+    """
+    Return the provider's RSA keys, as published in the JWKS endpoint.
+    Returns a list of keys compatible with PyJWT.
+    """
+    keys = load_rsa_keys()
 
     if not keys:
         raise Exception("You must add at least one RSA Key.")

@@ -3,7 +3,6 @@ import logging
 from urllib.parse import urlencode
 
 import jwt.utils
-from cryptography.hazmat.primitives import serialization
 from django.conf import settings as django_settings
 from django.contrib.auth import logout as django_user_logout
 from django.contrib.auth.views import redirect_to_login
@@ -51,9 +50,9 @@ from oidc_provider.lib.utils.common import redirect
 from oidc_provider.lib.utils.oauth2 import protected_resource_view
 from oidc_provider.lib.utils.token import client_id_from_id_token
 from oidc_provider.lib.utils.token import decode_id_token
+from oidc_provider.lib.utils.token import load_rsa_keys
 from oidc_provider.models import Client
 from oidc_provider.models import ResponseType
-from oidc_provider.models import RSAKey
 from oidc_provider.models import Token
 
 logger = logging.getLogger(__name__)
@@ -477,20 +476,15 @@ class JwksView(View):
     def get(self, request, *args, **kwargs):
         dic = dict(keys=[])
 
-        for rsakey in RSAKey.objects.all():
-            # Load the private key and extract the public key components
-            private_key = serialization.load_pem_private_key(
-                rsakey.key.encode("utf-8"), password=None
-            )
-            public_key = private_key.public_key()
-            public_numbers = public_key.public_numbers()
+        for rsakey in load_rsa_keys():
+            public_numbers = rsakey["public_key"].public_numbers()
 
             dic["keys"].append(
                 {
                     "kty": "RSA",
                     "alg": "RS256",
                     "use": "sig",
-                    "kid": rsakey.kid,
+                    "kid": rsakey["kid"],
                     "n": jwt.utils.to_base64url_uint(public_numbers.n).decode("ascii"),
                     "e": jwt.utils.to_base64url_uint(public_numbers.e).decode("ascii"),
                 }

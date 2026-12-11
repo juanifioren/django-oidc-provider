@@ -12,6 +12,8 @@ You can easily create them with the admin:
 
 Or by using ``python manage.py creatersakey`` command.
 
+To keep the keys somewhere else, like a secret store, use the ``OIDC_RSA_KEYS_FUNCTION`` setting.
+
 Here is an example response from the ``jwks_uri`` endpoint::
 
     GET /openid/jwks HTTP/1.1
