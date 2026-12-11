@@ -4,15 +4,9 @@ from urllib.parse import urlencode
 
 import jwt.utils
 from cryptography.hazmat.primitives import serialization
-from django.contrib.auth.views import redirect_to_login
-
-try:
-    from django.urls import reverse
-except ImportError:
-    from django.core.urlresolvers import reverse
-
 from django.conf import settings as django_settings
 from django.contrib.auth import logout as django_user_logout
+from django.contrib.auth.views import redirect_to_login
 from django.core.cache import cache
 from django.db import router
 from django.db import transaction
@@ -21,6 +15,7 @@ from django.http import JsonResponse
 from django.middleware.csrf import CsrfViewMiddleware
 from django.shortcuts import render
 from django.template.loader import render_to_string
+from django.urls import reverse
 from django.utils.decorators import method_decorator
 from django.utils.module_loading import import_string
 from django.views.decorators.clickjacking import xframe_options_exempt
@@ -107,7 +102,7 @@ class AuthorizeView(View):
         params = {
             key: value for key, value in request.POST.items() if key not in CONSENT_FORM_FIELDS
         }
-        return "{0}?{1}".format(request.path, urlencode(params))
+        return f"{request.path}?{urlencode(params)}"
 
     def authorization_request(self, request, full_path):
         authorize = self.authorize_endpoint_class(request)
@@ -621,7 +616,7 @@ class EndSessionPromptView(TemplateView):
     def dispatch(self, request, *args, **kwargs):
         self.client_id = request.GET.get("client_id")
         self.client = Client.objects.filter(client_id=self.client_id).first()
-        return super(EndSessionPromptView, self).dispatch(request, *args, **kwargs)
+        return super().dispatch(request, *args, **kwargs)
 
     def get(self, request, *args, **kwargs):
         # If user is not authenticated, we should redirect to client post logout uri if exists,
@@ -634,10 +629,10 @@ class EndSessionPromptView(TemplateView):
                     request, "oidc_provider/end_session_completed.html", {"client": self.client}
                 )
 
-        return super(EndSessionPromptView, self).get(request, *args, **kwargs)
+        return super().get(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
-        context = super(EndSessionPromptView, self).get_context_data(**kwargs)
+        context = super().get_context_data(**kwargs)
         context["client"] = self.client
 
         end_session_prompt_url = reverse("oidc_provider:end-session-prompt")
@@ -677,7 +672,7 @@ class EndSessionPromptView(TemplateView):
 class CheckSessionIframeView(View):
     @method_decorator(xframe_options_exempt)
     def dispatch(self, request, *args, **kwargs):
-        return super(CheckSessionIframeView, self).dispatch(request, *args, **kwargs)
+        return super().dispatch(request, *args, **kwargs)
 
     def get(self, request, *args, **kwargs):
         return render(request, "oidc_provider/check_session_iframe.html", kwargs)
@@ -688,7 +683,7 @@ class TokenIntrospectionView(View):
 
     @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
-        return super(TokenIntrospectionView, self).dispatch(request, *args, **kwargs)
+        return super().dispatch(request, *args, **kwargs)
 
     def post(self, request, *args, **kwargs):
         introspection = self.token_instrospection_endpoint_class(request)
@@ -706,7 +701,7 @@ class RegistrationView(View):
 
     @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
-        return super(RegistrationView, self).dispatch(request, *args, **kwargs)
+        return super().dispatch(request, *args, **kwargs)
 
     def post(self, request, *args, **kwargs):
         registration = self.registration_endpoint_class(request)

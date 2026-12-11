@@ -343,7 +343,7 @@ class RegisteredClientFlowTestCase(TestCase):
         location = urlsplit(response["Location"])
         code = parse_qs(location.query)["code"][0]
 
-        credentials = "{0}:{1}".format(registered["client_id"], registered["client_secret"])
+        credentials = "{}:{}".format(registered["client_id"], registered["client_secret"])
         request = self.factory.post(
             "/openid/token",
             data={

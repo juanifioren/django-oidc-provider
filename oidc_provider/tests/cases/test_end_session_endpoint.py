@@ -1,19 +1,11 @@
 from unittest.mock import patch
-
-try:
-    from urllib import urlencode
-except ImportError:
-    from urllib.parse import urlencode
+from urllib.parse import urlencode
 
 import jwt
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import TestCase
-
-try:
-    from django.urls import reverse
-except ImportError:
-    from django.core.urlresolvers import reverse
+from django.urls import reverse
 
 from oidc_provider.lib.utils.token import create_id_token
 from oidc_provider.lib.utils.token import create_token
@@ -97,7 +89,7 @@ class EndSessionTestCase(TestCase):
         # Let's ensure state is being passed to the logout url.
         self.assertEqual(response.status_code, 302)
         self.assertEqual(
-            response.headers["Location"], "{0}?state={1}".format(self.url_logout, "ABCDE")
+            response.headers["Location"], "{}?state={}".format(self.url_logout, "ABCDE")
         )
 
     def test_post_logout_uri_not_in_client_urls(self):
@@ -111,7 +103,7 @@ class EndSessionTestCase(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(
             response.headers["Location"],
-            "{0}?client_id={1}".format(self.url_prompt, self.oidc_client.client_id),
+            f"{self.url_prompt}?client_id={self.oidc_client.client_id}",
         )
 
     def test_prompt_view_redirecting_to_client_post_logout_since_user_unauthenticated(self):

@@ -31,7 +31,7 @@ from oidc_provider.models import UserConsent
 logger = logging.getLogger(__name__)
 
 
-class AuthorizeEndpoint(object):
+class AuthorizeEndpoint:
     _allowed_prompt_params = {"none", "login", "consent", "select_account"}
     client_class = Client
 
@@ -139,7 +139,7 @@ class AuthorizeEndpoint(object):
                 self.params["redirect_uri"],
                 "invalid_request",
                 self.grant_type,
-                description="nonce is required for response_type {0}".format(
+                description="nonce is required for response_type {}".format(
                     self.params["response_type"]
                 ),
             )
@@ -156,7 +156,7 @@ class AuthorizeEndpoint(object):
                 self.params["redirect_uri"],
                 "unauthorized_client",
                 self.grant_type,
-                description="response_type '{0}' is not allowed for this client".format(
+                description="response_type '{}' is not allowed for this client".format(
                     self.params["response_type"]
                 ),
             )
@@ -265,9 +265,7 @@ class AuthorizeEndpoint(object):
             if settings.get("OIDC_SESSION_MANAGEMENT_ENABLE"):
                 # Generate client origin URI from the redirect_uri param.
                 redirect_uri_parsed = urlsplit(self.params["redirect_uri"])
-                client_origin = "{0}://{1}".format(
-                    redirect_uri_parsed.scheme, redirect_uri_parsed.netloc
-                )
+                client_origin = f"{redirect_uri_parsed.scheme}://{redirect_uri_parsed.netloc}"
 
                 # Create random salt.
                 salt = md5(uuid4().hex.encode()).hexdigest()
@@ -275,12 +273,8 @@ class AuthorizeEndpoint(object):
                 # The generation of suitable Session State values is based
                 # on a salted cryptographic hash of Client ID, origin URL,
                 # and OP browser state.
-                session_state = "{client_id} {origin} {browser_state} {salt}".format(
-                    client_id=self.client.client_id,
-                    origin=client_origin,
-                    browser_state=get_browser_state_or_default(self.request),
-                    salt=salt,
-                )
+                browser_state = get_browser_state_or_default(self.request)
+                session_state = f"{self.client.client_id} {client_origin} {browser_state} {salt}"
                 session_state = sha256(session_state.encode("utf-8")).hexdigest()
                 session_state += "." + salt
                 if self.grant_type == "authorization_code":

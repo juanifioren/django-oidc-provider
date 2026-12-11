@@ -5,11 +5,7 @@ from django.core.cache import cache
 from django.test import RequestFactory
 from django.test import TestCase
 from django.test import override_settings
-
-try:
-    from django.urls import reverse
-except ImportError:
-    from django.core.urlresolvers import reverse
+from django.urls import reverse
 
 from oidc_provider.lib.utils.common import get_issuer
 from oidc_provider.lib.utils.token import create_id_token

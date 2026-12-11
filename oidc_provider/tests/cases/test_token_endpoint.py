@@ -1,21 +1,11 @@
+import base64
 import json
 import time
 import uuid
 from base64 import b64encode
 from datetime import timedelta
 from unittest.mock import patch
-
-try:
-    from urllib.parse import urlencode
-except ImportError:
-    from urllib import urlencode
-
-try:
-    from django.urls import reverse
-except ImportError:
-    from django.core.urlresolvers import reverse
-
-import base64
+from urllib.parse import urlencode
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
@@ -28,6 +18,7 @@ from django.http import JsonResponse
 from django.test import RequestFactory
 from django.test import TestCase
 from django.test import override_settings
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
@@ -1251,7 +1242,7 @@ class TokenTestCase(TestCase):
             return JsonResponse({"protected": "information"}, status=200)
 
         # Deploy view on some url. So, base url could be anything.
-        request = self.factory.get("/api/protected/?access_token={0}".format(access_token))
+        request = self.factory.get(f"/api/protected/?access_token={access_token}")
         response = protected_api(request)
         response_dict = json.loads(response.content.decode("utf-8"))
 
