@@ -165,7 +165,14 @@ def create_token(user, client, scope, id_token_dic=None):
 
 
 def create_code(
-    user, client, scope, nonce, is_authentication, code_challenge=None, code_challenge_method=None
+    user,
+    client,
+    scope,
+    nonce,
+    is_authentication,
+    code_challenge=None,
+    code_challenge_method=None,
+    redirect_uri="",
 ):
     """
     Create and populate a Code object.
@@ -185,6 +192,7 @@ def create_code(
     code.scope = scope
     code.nonce = nonce
     code.is_authentication = is_authentication
+    code.redirect_uri = redirect_uri
 
     return code
 

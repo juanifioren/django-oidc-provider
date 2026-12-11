@@ -256,6 +256,28 @@ class AuthorizationCodeFlowTestCase(TestCase, AuthorizeEndpointMixin):
         state = (response["Location"].split("state="))[1].split("&")[0]
         self.assertEqual(state, self.state, msg="State change or is missing.")
 
+    def test_code_stores_redirect_uri(self):
+        """
+        The code remembers the redirect_uri of the request, so the token endpoint can
+        check it's the same one (RFC 6749 section 4.1.3).
+        """
+        redirect_uri = "http://example.com/other"
+        self.client_code.redirect_uris = [self.client_code.default_redirect_uri, redirect_uri]
+        self.client_code.save()
+        data = {
+            "client_id": self.client_code.client_id,
+            "redirect_uri": redirect_uri,
+            "response_type": "code",
+            "scope": "openid email",
+            "state": self.state,
+            "allow": "Accept",
+        }
+
+        response = self._auth_request("post", data, is_user_authenticated=True)
+
+        code = parse_qs(urlsplit(response["Location"]).query)["code"][0]
+        self.assertEqual(Code.objects.get(code=code).redirect_uri, redirect_uri)
+
     def test_user_consent_skipped(self):
         """
         If users previously gave consent to some client (for a specific

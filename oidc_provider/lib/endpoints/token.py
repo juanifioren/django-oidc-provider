@@ -60,10 +60,6 @@ class TokenEndpoint(object):
                 raise TokenError("invalid_client")
 
         if self.params["grant_type"] == "authorization_code":
-            if self.params["redirect_uri"] not in self.client.redirect_uris:
-                logger.debug("[Token] Invalid redirect uri: %s", self.params["redirect_uri"])
-                raise TokenError("invalid_client")
-
             try:
                 self.code = Code.objects.select_for_update(nowait=True).get(
                     code=self.params["code"]
@@ -77,6 +73,17 @@ class TokenEndpoint(object):
 
             if not (self.code.client == self.client) or self.code.has_expired():
                 logger.debug("[Token] Invalid code: invalid client or code has expired")
+                raise TokenError("invalid_grant")
+
+            # The redirect_uri must be identical to the one of the authorization request
+            # (RFC 6749 section 4.1.3, OIDC Core 3.1.3.2).
+            if self.code.redirect_uri:
+                redirect_uri_ok = self.params["redirect_uri"] == self.code.redirect_uri
+            else:
+                # Codes issued before the redirect_uri was stored.
+                redirect_uri_ok = self.params["redirect_uri"] in self.client.redirect_uris
+            if not redirect_uri_ok:
+                logger.debug("[Token] Invalid redirect uri: %s", self.params["redirect_uri"])
                 raise TokenError("invalid_grant")
 
             # Validate PKCE parameters.

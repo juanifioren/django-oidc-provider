@@ -8,6 +8,9 @@ All notable changes to this project will be documented in this file.
 Unreleased
 ==========
 
+* Fixed: The token endpoint now checks that ``redirect_uri`` is identical to the one used in the authorization request, instead of accepting any of the client's registered URIs. A wrong ``redirect_uri`` now returns ``invalid_grant`` instead of ``invalid_client`` (RFC 6749 sections 4.1.3 and 5.2, OIDC Core 3.1.3.2).
+
+  **Upgrade note:** migration ``0031`` adds a ``redirect_uri`` column to ``Code``. Codes issued before the upgrade keep the old check until they expire.
 * Fixed: Hybrid flow ID Tokens from the authorization endpoint now include ``c_hash`` (REQUIRED for ``code id_token`` and ``code id_token token``), and those response types now require a ``nonce``, as they already did for the implicit flow (OIDC Core 3.3.2.1, 3.3.2.11).
 
   **Upgrade note:** hybrid ``code id_token`` and ``code id_token token`` requests without a ``nonce`` now get an ``invalid_request`` error. ``code token`` is unchanged.
