@@ -1,4 +1,6 @@
 from hashlib import sha224
+from urllib.parse import quote_plus
+from urllib.parse import urlencode
 
 import django
 from django.http import HttpResponse
@@ -19,6 +21,30 @@ def redirect(uri):
     response = HttpResponse("", status=302)
     response["Location"] = uri
     return response
+
+
+def add_params_to_uri(uri, params, fragment=False, quote_via=quote_plus):
+    """
+    Add URL-encoded params to the query (or the fragment) of uri, keeping the rest of
+    it exactly as the client registered it: its own query is retained (RFC 6749
+    section 3.1.2), and custom schemes like myapp:///callback are not rewritten.
+    """
+    if not params:
+        return uri
+    encoded = urlencode(params, doseq=True, quote_via=quote_via)
+    base, hash_sign, existing_fragment = uri.partition("#")
+
+    if fragment:
+        separator = "&" if existing_fragment else ""
+        return base + "#" + existing_fragment + separator + encoded
+
+    if "?" not in base:
+        separator = "?"
+    elif base.endswith(("?", "&")):
+        separator = ""
+    else:
+        separator = "&"
+    return base + separator + encoded + hash_sign + existing_fragment
 
 
 def get_site_url(site_url=None, request=None):

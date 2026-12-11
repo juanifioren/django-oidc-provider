@@ -1,17 +1,6 @@
 import hashlib
 import logging
-
-try:
-    from urllib import urlencode
-
-    from urlparse import parse_qs
-    from urlparse import urlsplit
-    from urlparse import urlunsplit
-except ImportError:
-    from urllib.parse import parse_qs
-    from urllib.parse import urlencode
-    from urllib.parse import urlsplit
-    from urllib.parse import urlunsplit
+from urllib.parse import urlencode
 
 import jwt.utils
 from cryptography.hazmat.primitives import serialization
@@ -51,6 +40,7 @@ from oidc_provider.lib.errors import TokenError
 from oidc_provider.lib.errors import TokenIntrospectionError
 from oidc_provider.lib.errors import UserAuthError
 from oidc_provider.lib.utils.authorize import strip_prompt_login
+from oidc_provider.lib.utils.common import add_params_to_uri
 from oidc_provider.lib.utils.common import cors_allow_any
 from oidc_provider.lib.utils.common import get_issuer
 from oidc_provider.lib.utils.common import get_site_url
@@ -506,11 +496,7 @@ class EndSessionView(View):
                 )
 
             if self.state:
-                uri = urlsplit(self.post_logout_redirect_uri)
-                query_params = parse_qs(uri.query)
-                query_params["state"] = self.state
-                uri = uri._replace(query=urlencode(query_params, doseq=True))
-                next_page = urlunsplit(uri)
+                next_page = add_params_to_uri(self.post_logout_redirect_uri, {"state": self.state})
             else:
                 next_page = self.post_logout_redirect_uri
 

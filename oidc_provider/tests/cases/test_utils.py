@@ -254,3 +254,21 @@ class ClientSecretTest(TestCase):
         client.jwt_alg = "HS256"
         with self.assertRaises(Exception):
             get_client_alg_keys(client)
+
+
+class AddParamsToUriTest(TestCase):
+    def test_add_params_to_uri(self):
+        from oidc_provider.lib.utils.common import add_params_to_uri
+
+        cases = [
+            ("https://rp.com/cb", {"code": "x"}, False, "https://rp.com/cb?code=x"),
+            ("https://rp.com/cb?a=1", {"code": "x"}, False, "https://rp.com/cb?a=1&code=x"),
+            ("https://rp.com/cb?a=", {"code": "x"}, False, "https://rp.com/cb?a=&code=x"),
+            ("https://rp.com/cb?", {"code": "x"}, False, "https://rp.com/cb?code=x"),
+            ("myapp:///callback", {"code": "x"}, False, "myapp:///callback?code=x"),
+            ("https://rp.com/cb?a=1", {"t": "x"}, True, "https://rp.com/cb?a=1#t=x"),
+            ("https://rp.com/cb", {"state": "a b&c"}, False, "https://rp.com/cb?state=a+b%26c"),
+            ("https://rp.com/cb", {}, False, "https://rp.com/cb"),
+        ]
+        for uri, params, fragment, expected in cases:
+            self.assertEqual(add_params_to_uri(uri, params, fragment=fragment), expected)

@@ -256,6 +256,24 @@ class EndSessionTestCase(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.headers["Location"], native_uri + "?state=ABCDE")
 
+    def test_state_keeps_post_logout_redirect_uri_as_registered(self):
+        """
+        The state is added without rewriting the URI: its own query is kept and
+        myapp:///logout keeps its three slashes (#355).
+        """
+        for uri in ["https://example.com/bye/?lang=en&empty=", "myapp:///logout"]:
+            self.client.force_login(self.user)
+            self.oidc_client.post_logout_redirect_uris = [uri]
+            self.oidc_client.save()
+
+            response = self.client.get(
+                self.url,
+                {"id_token_hint": self.id_token, "post_logout_redirect_uri": uri, "state": "a b"},
+            )
+
+            separator = "&" if "?" in uri else "?"
+            self.assertEqual(response.headers["Location"], uri + separator + "state=a+b")
+
     def _assert_prompted(self, id_token_hint):
         response = self.client.get(self.url, {"id_token_hint": id_token_hint})
         self.assertEqual(response.status_code, 302)

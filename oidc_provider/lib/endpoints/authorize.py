@@ -3,30 +3,19 @@ from datetime import datetime
 from datetime import timedelta
 from hashlib import md5
 from hashlib import sha256
-
-from oidc_provider.compat import get_attr_or_callable
-
-try:
-    from urllib import urlencode
-
-    from urlparse import parse_qs
-    from urlparse import urlsplit
-    from urlparse import urlunsplit
-except ImportError:
-    from urllib.parse import parse_qs
-    from urllib.parse import urlencode
-    from urllib.parse import urlsplit
-    from urllib.parse import urlunsplit
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 from django.utils import dateformat
 from django.utils import timezone
 
 from oidc_provider import settings
+from oidc_provider.compat import get_attr_or_callable
 from oidc_provider.lib.claims import StandardScopeClaims
 from oidc_provider.lib.errors import AuthorizeError
 from oidc_provider.lib.errors import ClientIdError
 from oidc_provider.lib.errors import RedirectUriError
+from oidc_provider.lib.utils.common import add_params_to_uri
 from oidc_provider.lib.utils.common import get_browser_state_or_default
 from oidc_provider.lib.utils.sanitization import sanitize_client_id
 from oidc_provider.lib.utils.token import create_code
@@ -186,8 +175,7 @@ class AuthorizeEndpoint(object):
         return token
 
     def create_response_uri(self):
-        uri = urlsplit(self.params["redirect_uri"])
-        query_params = parse_qs(uri.query)
+        query_params = {}
         query_fragment = {}
 
         try:
@@ -279,12 +267,8 @@ class AuthorizeEndpoint(object):
             logger.exception("[Authorize] Error when trying to create response uri: %s", error)
             raise AuthorizeError(self.params["redirect_uri"], "server_error", self.grant_type)
 
-        uri = uri._replace(
-            query=urlencode(query_params, doseq=True),
-            fragment=uri.fragment + urlencode(query_fragment, doseq=True),
-        )
-
-        return urlunsplit(uri)
+        uri = add_params_to_uri(self.params["redirect_uri"], query_params)
+        return add_params_to_uri(uri, query_fragment, fragment=True)
 
     def set_client_user_consent(self):
         """
