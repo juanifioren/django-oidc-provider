@@ -351,12 +351,13 @@ Credentials Grant. https://tools.ietf.org/html/rfc6749#section-4.3
 
 OIDC_TEMPLATES
 ==============
-OPTIONAL. A dictionary pointing to templates for authorize and error pages.
+OPTIONAL. A dictionary pointing to templates for the authorize, error and form post pages.
 Default is::
 
     {
         'authorize': 'oidc_provider/authorize.html',
-        'error': 'oidc_provider/error.html'
+        'error': 'oidc_provider/error.html',
+        'form_post': 'oidc_provider/form_post.html',
     }
 
 See the :ref:`templates` section.

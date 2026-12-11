@@ -76,6 +76,8 @@ class AuthorizeEndpoint:
         self.params["scope"] = query_dict.get("scope", "").split()
         self.params["state"] = query_dict.get("state", "")
         self.params["nonce"] = query_dict.get("nonce", "")
+        # https://openid.net/specs/oauth-v2-form-post-response-mode-1_0.html
+        self.params["response_mode"] = query_dict.get("response_mode", "")
         # https://openid.net/specs/openid-connect-core-1_0.html#RequestObject
         self.params["request"] = query_dict.get("request", "")
         self.params["request_uri"] = query_dict.get("request_uri", "")

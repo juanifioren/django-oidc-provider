@@ -58,6 +58,18 @@ The following contexts will be passed to the ``authorize`` and ``error`` templat
         'description': 'string stating description of the error'
     }
 
+form_post.html
+==============
+
+Used when the client sends ``response_mode=form_post`` (`OAuth 2.0 Form Post Response Mode <https://openid.net/specs/oauth-v2-form-post-response-mode-1_0.html>`_). Instead of a redirect, the authorization response (or error) is sent to the ``redirect_uri`` in a form that submits itself with JavaScript, with a button for browsers without it. It gets this context::
+
+    {
+        'redirect_uri': 'the redirect_uri of the request, the form action',
+        'params': 'a list of (name, value) pairs for the hidden inputs'
+    }
+
+Don't add ``{% csrf_token %}`` to this form: it's posted to the client, which must not get the provider's CSRF token. If you set a Content Security Policy that blocks inline scripts, users will need to press the button.
+
 end_session_prompt.html
 =======================
 
