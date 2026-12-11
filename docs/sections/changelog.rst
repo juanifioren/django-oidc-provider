@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 Unreleased
 ==========
 
+* Fixed: With Django's site-wide cache (``UpdateCacheMiddleware``) on Django 3.2 and 4.2, a userinfo GET could be cached and returned for other access tokens, since those versions ignore ``Cache-Control: no-store``. The userinfo and ``form_post`` responses now use Django's never-cache headers (including ``private``), and userinfo also sends ``Vary: Authorization`` (#343).
 * Added: Support for ``response_mode=form_post`` (OAuth 2.0 Form Post Response Mode). The authorization response, or error, is sent to the ``redirect_uri`` in an auto-submitted POST form, rendered with the new ``form_post`` template. Other ``response_mode`` values work as before, and discovery now lists ``response_modes_supported``. Thanks @geoff-va for #339 (#335).
 * Added: ``OIDC_RSA_KEYS_FUNCTION`` setting to load the server RSA keys from somewhere other than the ``RSAKey`` model, like a secret store. The same keys sign the tokens and are published in the JWKS endpoint. Defaults to the ``RSAKey`` model, so nothing changes. Thanks @namanshenoy for #407 (#408).
 * Added: ``OIDC_RESTRICT_SCOPES_TO_CLIENT`` setting to drop requested scopes that aren't in the client's ``scope`` field in the authorization code, implicit and hybrid flows (``openid`` is always kept). Off by default. The admin help text of ``Client.scope`` now says where it's checked (migration ``0033``, no database changes).
