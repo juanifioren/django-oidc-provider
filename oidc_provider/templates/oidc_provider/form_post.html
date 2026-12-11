@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Submit This Form</title>
+</head>
+<body onload="document.forms[0].submit()">
+    <form method="post" action="{{ redirect_uri }}">
+        {% for name, value in params %}<input type="hidden" name="{{ name }}" value="{{ value }}" />
+        {% endfor %}<noscript><button type="submit">Continue</button></noscript>
+    </form>
+</body>
+</html>

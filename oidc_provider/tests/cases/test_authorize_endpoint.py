@@ -3,6 +3,7 @@ import time
 import uuid
 from datetime import datetime
 from datetime import timedelta
+from html.parser import HTMLParser
 from unittest.mock import Mock
 from unittest.mock import patch
 from urllib.parse import parse_qs
@@ -38,6 +39,7 @@ from oidc_provider.tests.app.utils import create_fake_client
 from oidc_provider.tests.app.utils import create_fake_user
 from oidc_provider.tests.app.utils import is_code_valid
 from oidc_provider.views import AuthorizeView
+from oidc_provider.views import ProviderInfoView
 from oidc_provider.views import TokenView
 from oidc_provider.views import userinfo
 
@@ -1855,3 +1857,172 @@ class RestrictScopesToClientTestCase(TestCase, AuthorizeEndpointMixin):
         )
 
         self.assertNotIn("scope", parse_qs(urlsplit(response["Location"]).fragment))
+
+
+FORM_POST_STATE = "some-state"
+
+
+class FormParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.action = None
+        self.method = None
+        self.fields = {}
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "form":
+            self.action = attrs.get("action")
+            self.method = attrs.get("method")
+        elif tag == "input" and attrs.get("type") == "hidden":
+            self.fields[attrs["name"]] = attrs.get("value", "")
+
+
+class FormPostResponseModeTestCase(TestCase, AuthorizeEndpointMixin):
+    """
+    response_mode=form_post: the authorization response (or error) is sent to the
+    redirect_uri in an auto-submitted POST form instead of a redirect.
+    See https://openid.net/specs/oauth-v2-form-post-response-mode-1_0.html
+    """
+
+    def setUp(self):
+        call_command("creatersakey")
+        self.factory = RequestFactory()
+        self.user = create_fake_user()
+
+    def _data(self, client, response_type="code", **extra):
+        data = {
+            "client_id": client.client_id,
+            "response_type": response_type,
+            "response_mode": "form_post",
+            "redirect_uri": client.default_redirect_uri,
+            "scope": "openid email",
+            "state": FORM_POST_STATE,
+            "nonce": "some-nonce",
+        }
+        data.update(extra)
+        return data
+
+    def _form(self, response):
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Cache-Control"], "no-store")
+        parser = FormParser()
+        parser.feed(response.content.decode("utf-8"))
+        self.assertEqual(parser.method, "post")
+        return parser.action, parser.fields
+
+    def test_code_flow(self):
+        client = create_fake_client(response_type="code", require_consent=False)
+
+        response = self._auth_request("get", self._data(client), is_user_authenticated=True)
+
+        action, fields = self._form(response)
+        self.assertEqual(action, client.default_redirect_uri)
+        self.assertEqual(fields["state"], FORM_POST_STATE)
+        self.assertTrue(Code.objects.filter(code=fields["code"], client=client).exists())
+        # The CSRF token of the provider must not be sent to the client.
+        self.assertNotIn("csrfmiddlewaretoken", fields)
+
+    def test_implicit_flow(self):
+        client = create_fake_client(response_type="id_token token", require_consent=False)
+
+        response = self._auth_request(
+            "get", self._data(client, response_type="id_token token"), is_user_authenticated=True
+        )
+
+        _, fields = self._form(response)
+        self.assertEqual(fields["state"], FORM_POST_STATE)
+        self.assertEqual(fields["token_type"], "bearer")
+        self.assertIn("access_token", fields)
+        self.assertIn("id_token", fields)
+
+    def test_hybrid_flow(self):
+        client = create_fake_client(response_type="code id_token", require_consent=False)
+
+        response = self._auth_request(
+            "get", self._data(client, response_type="code id_token"), is_user_authenticated=True
+        )
+
+        _, fields = self._form(response)
+        self.assertIn("code", fields)
+        self.assertIn("id_token", fields)
+
+    def test_consent_accepted(self):
+        client = create_fake_client(response_type="code")
+
+        response = self._auth_request(
+            "post", dict(self._data(client), allow="Accept"), is_user_authenticated=True
+        )
+
+        _, fields = self._form(response)
+        self.assertIn("code", fields)
+
+    def test_consent_page_keeps_response_mode(self):
+        client = create_fake_client(response_type="code")
+
+        response = self._auth_request("get", self._data(client), is_user_authenticated=True)
+
+        self.assertIn(
+            '<input name="response_mode" type="hidden" value="form_post" />',
+            response.content.decode("utf-8"),
+        )
+
+    def test_consent_denied(self):
+        client = create_fake_client(response_type="code")
+
+        response = self._auth_request("post", self._data(client), is_user_authenticated=True)
+
+        _, fields = self._form(response)
+        self.assertEqual(fields["error"], "access_denied")
+        self.assertEqual(fields["state"], FORM_POST_STATE)
+        self.assertNotIn("code", fields)
+
+    def test_prompt_none_error(self):
+        client = create_fake_client(response_type="code")
+
+        response = self._auth_request("get", self._data(client, prompt="none"))
+
+        _, fields = self._form(response)
+        self.assertEqual(fields["error"], "login_required")
+        self.assertIn("error_description", fields)
+
+    def test_redirect_uri_query_kept_in_action(self):
+        client = create_fake_client(response_type="code", require_consent=False)
+        client.redirect_uris = ["https://rp.example.com/cb?tenant=a"]
+        client.save()
+
+        response = self._auth_request("get", self._data(client), is_user_authenticated=True)
+
+        action, fields = self._form(response)
+        self.assertEqual(action, "https://rp.example.com/cb?tenant=a")
+        self.assertNotIn("tenant", fields)
+        self.assertEqual(set(fields), {"code", "state"})
+
+    def test_invalid_redirect_uri_shows_error_page(self):
+        client = create_fake_client(response_type="code")
+
+        response = self._auth_request(
+            "get", self._data(client, redirect_uri="https://evil.example.com/")
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("<form", response.content.decode("utf-8"))
+
+    def test_other_response_modes_redirect(self):
+        client = create_fake_client(response_type="code", require_consent=False)
+
+        for response_mode in ("", "query", "unknown"):
+            with self.subTest(response_mode=response_mode):
+                response = self._auth_request(
+                    "get",
+                    self._data(client, response_mode=response_mode),
+                    is_user_authenticated=True,
+                )
+                self.assertEqual(response.status_code, 302)
+                self.assertIn("code=", response["Location"])
+
+    def test_discovery(self):
+        request = self.factory.get(reverse("oidc_provider:provider-info"))
+        dic = json.loads(ProviderInfoView.as_view()(request).content.decode("utf-8"))
+
+        self.assertEqual(dic["response_modes_supported"], ["query", "fragment", "form_post"])

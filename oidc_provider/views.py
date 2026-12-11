@@ -1,6 +1,8 @@
 import hashlib
 import logging
+from urllib.parse import parse_qsl
 from urllib.parse import urlencode
+from urllib.parse import urlsplit
 
 import jwt.utils
 from django.conf import settings as django_settings
@@ -228,7 +230,7 @@ class AuthorizeView(View):
         except AuthorizeError as error:
             uri = error.create_uri(authorize.params["redirect_uri"], authorize.params["state"])
 
-            return redirect(uri)
+            return self.respond_to_client(request, authorize, uri)
 
     def post(self, request, *args, **kwargs):
         if not self.is_consent_submission(request):
@@ -284,7 +286,7 @@ class AuthorizeView(View):
         except AuthorizeError as error:
             uri = error.create_uri(authorize.params["redirect_uri"], authorize.params["state"])
 
-            return redirect(uri)
+            return self.respond_to_client(request, authorize, uri)
 
     def grant(self, request, authorize):
         """Redirect back to the client with the authorization response."""
@@ -304,7 +306,31 @@ class AuthorizeView(View):
             scope=authorize.params["scope"],
             response_type=authorize.params["response_type"],
         )
-        return redirect(uri)
+        return self.respond_to_client(request, authorize, uri)
+
+    def respond_to_client(self, request, authorize, uri):
+        """
+        Send the authorization response (or error) to the client: a redirect to uri, or
+        with response_mode=form_post, a page that POSTs its parameters to the redirect_uri.
+        See https://openid.net/specs/oauth-v2-form-post-response-mode-1_0.html
+        """
+        if authorize.params["response_mode"] != "form_post":
+            return redirect(uri)
+
+        redirect_uri = authorize.params["redirect_uri"]
+        base, _, fragment = uri.partition("#")
+        # The response parameters are added after the redirect_uri's own query.
+        own_query = parse_qsl(urlsplit(redirect_uri).query, keep_blank_values=True)
+        query = parse_qsl(urlsplit(base).query, keep_blank_values=True)[len(own_query) :]
+        context = {
+            "redirect_uri": redirect_uri,
+            "params": query + parse_qsl(fragment, keep_blank_values=True),
+        }
+        response = render(request, OIDC_TEMPLATES["form_post"], context)
+        # It carries codes and tokens.
+        response["Cache-Control"] = "no-store"
+        response["Pragma"] = "no-cache"
+        return response
 
 
 class TokenView(View):
@@ -423,6 +449,7 @@ class ProviderInfoView(View):
 
         dic["scopes_supported"] = get_scopes_supported()
         dic["response_types_supported"] = self.types_supported
+        dic["response_modes_supported"] = ["query", "fragment", "form_post"]
 
         dic["jwks_uri"] = site_url + reverse("oidc_provider:jwks")
 

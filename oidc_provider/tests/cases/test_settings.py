@@ -9,7 +9,11 @@ CUSTOM_TEMPLATES = {"authorize": "custom/authorize.html", "error": "custom/error
 class SettingsTest(TestCase):
     @override_settings(OIDC_TEMPLATES=CUSTOM_TEMPLATES)
     def test_override_templates(self):
-        self.assertEqual(settings.get("OIDC_TEMPLATES"), CUSTOM_TEMPLATES)
+        templates = settings.get("OIDC_TEMPLATES")
+        self.assertEqual(templates["authorize"], CUSTOM_TEMPLATES["authorize"])
+        self.assertEqual(templates["error"], CUSTOM_TEMPLATES["error"])
+        # The ones not set keep their default.
+        self.assertEqual(templates["form_post"], "oidc_provider/form_post.html")
 
     def test_unauthenticated_session_management_key_has_default(self):
         key = settings.get("OIDC_UNAUTHENTICATED_SESSION_MANAGEMENT_KEY")
