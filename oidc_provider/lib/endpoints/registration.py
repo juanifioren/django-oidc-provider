@@ -45,7 +45,7 @@ UNSUPPORTED_METADATA = (
 )
 
 
-class RegistrationEndpoint(object):
+class RegistrationEndpoint:
     """
     Dynamic client registration.
     See https://openid.net/specs/openid-connect-registration-1_0.html
@@ -90,7 +90,7 @@ class RegistrationEndpoint(object):
         for name in UNSUPPORTED_METADATA:
             if metadata.get(name):
                 raise ClientRegistrationError(
-                    "invalid_client_metadata", "{0} is not supported.".format(name)
+                    "invalid_client_metadata", f"{name} is not supported."
                 )
         if metadata.get("subject_type", "public") != "public":
             raise ClientRegistrationError(
@@ -184,7 +184,7 @@ class RegistrationEndpoint(object):
         if value not in choices:
             raise ClientRegistrationError(
                 "invalid_client_metadata",
-                "{0} must be one of: {1}.".format(name, ", ".join(choices)),
+                "{} must be one of: {}.".format(name, ", ".join(choices)),
             )
         return value
 
@@ -193,7 +193,7 @@ class RegistrationEndpoint(object):
         if not isinstance(value, str) or len(value) > max_length:
             raise ClientRegistrationError(
                 "invalid_client_metadata",
-                "{0} must be a string of at most {1} characters.".format(name, max_length),
+                f"{name} must be a string of at most {max_length} characters.",
             )
         return value
 
@@ -212,7 +212,7 @@ class RegistrationEndpoint(object):
             value = " ".join(parts)
             if value not in RESPONSE_TYPE_VALUES:
                 raise ClientRegistrationError(
-                    "invalid_client_metadata", "Unsupported response_type: {0}.".format(value)
+                    "invalid_client_metadata", f"Unsupported response_type: {value}."
                 )
             if value not in normalized:
                 normalized.append(value)
@@ -222,15 +222,15 @@ class RegistrationEndpoint(object):
         uris = self.metadata.get(name, [])
         error = "invalid_redirect_uri" if name == "redirect_uris" else "invalid_client_metadata"
         if not isinstance(uris, list) or (required and not uris):
-            raise ClientRegistrationError(error, "{0} must be a non-empty list.".format(name))
+            raise ClientRegistrationError(error, f"{name} must be a non-empty list.")
         for uri in uris:
             # URIs are stored one per line, so whitespace inside one is never valid.
             if not isinstance(uri, str) or not uri or any(c.isspace() for c in uri):
-                raise ClientRegistrationError(error, "Invalid URI in {0}.".format(name))
+                raise ClientRegistrationError(error, f"Invalid URI in {name}.")
             parts = urlsplit(uri)
             if not parts.scheme or parts.fragment or "#" in uri:
                 raise ClientRegistrationError(
-                    error, "{0} must be absolute URIs without a fragment.".format(name)
+                    error, f"{name} must be absolute URIs without a fragment."
                 )
         return uris
 

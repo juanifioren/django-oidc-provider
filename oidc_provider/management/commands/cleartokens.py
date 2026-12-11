@@ -30,10 +30,10 @@ class Command(BaseCommand):
         for name, queryset in (("codes", codes), ("tokens", tokens)):
             if options["dry_run"]:
                 count = queryset.count()
-                self.stdout.write("Would delete {0} expired {1}.".format(count, name))
+                self.stdout.write(f"Would delete {count} expired {name}.")
             else:
                 count = self._delete(queryset, options["batch_size"])
-                self.stdout.write("Deleted {0} expired {1}.".format(count, name))
+                self.stdout.write(f"Deleted {count} expired {name}.")
 
     def _delete(self, queryset, batch_size):
         total = 0

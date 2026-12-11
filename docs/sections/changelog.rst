@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 Unreleased
 ==========
 
+* Changed: Removed compatibility code for Python 2 and old Django versions (import fallbacks, ``__unicode__``, ``unicode_literals`` in migrations) and enabled Ruff's pyupgrade rules. No behavior changes. Thanks @akx (#456).
 * Added: CORS on the token endpoint, so browser apps (public clients with PKCE) can exchange the code from their own origin (OAuth 2.0 for Browser-Based Applications, section 6.3.3.4). Any origin is allowed, without credentials, and errors get the header too. Turn it off with ``OIDC_CORS_ENABLE``.
 
   **Upgrade note:** if a proxy already adds CORS headers to the token endpoint, remove that rule or set ``OIDC_CORS_ENABLE = False``, since browsers reject responses with two ``Access-Control-Allow-Origin`` headers. django-cors-headers replaces the header for the origins it allows, so it needs no change.

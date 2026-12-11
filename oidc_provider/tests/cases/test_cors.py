@@ -4,11 +4,7 @@ from django.core.management import call_command
 from django.test import RequestFactory
 from django.test import TestCase
 from django.test import override_settings
-
-try:
-    from django.urls import reverse
-except ImportError:
-    from django.core.urlresolvers import reverse
+from django.urls import reverse
 
 from oidc_provider.lib.utils.token import create_code
 from oidc_provider.lib.utils.token import create_token

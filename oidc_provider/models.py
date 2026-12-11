@@ -80,7 +80,7 @@ class ResponseType(models.Model):
         return (self.value,)  # natural_key must return tuple
 
     def __str__(self):
-        return "{0}".format(self.description)
+        return f"{self.description}"
 
 
 class Client(models.Model):
@@ -165,10 +165,7 @@ class Client(models.Model):
         verbose_name_plural = _("Clients")
 
     def __str__(self):
-        return "{0}".format(self.name)
-
-    def __unicode__(self):
-        return self.__str__()
+        return f"{self.name}"
 
     @property
     def has_hashed_secret(self):
@@ -246,9 +243,6 @@ class BaseCodeTokenModel(models.Model):
     def scope(self, value):
         self._scope = " ".join(value)
 
-    def __unicode__(self):
-        return self.__str__()
-
     def has_expired(self):
         return timezone.now() >= self.expires_at
 
@@ -277,7 +271,7 @@ class Code(BaseCodeTokenModel):
         indexes = [models.Index(fields=["expires_at"], name="oidc_code_expires_idx")]
 
     def __str__(self):
-        return "{0} - {1}".format(self.client, self.code)
+        return f"{self.client} - {self.code}"
 
     @property
     def c_hash(self):
@@ -323,7 +317,7 @@ class Token(BaseCodeTokenModel):
         self._id_token = json.dumps(value, cls=DjangoJSONEncoder, skipkeys=True, default=str)
 
     def __str__(self):
-        return "{0} - {1}".format(self.client, self.access_token)
+        return f"{self.client} - {self.access_token}"
 
     def has_refresh_expired(self):
         return self.refresh_expires_at is not None and timezone.now() >= self.refresh_expires_at
@@ -354,11 +348,8 @@ class RSAKey(models.Model):
         verbose_name_plural = _("RSA Keys")
 
     def __str__(self):
-        return "{0}".format(self.kid)
-
-    def __unicode__(self):
-        return self.__str__()
+        return f"{self.kid}"
 
     @property
     def kid(self):
-        return "{0}".format(md5(self.key.encode("utf-8")).hexdigest() if self.key else "")
+        return md5(self.key.encode("utf-8")).hexdigest() if self.key else ""

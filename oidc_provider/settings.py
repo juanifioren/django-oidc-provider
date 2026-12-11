@@ -5,7 +5,7 @@ import string
 from django.conf import settings
 
 
-class DefaultSettings(object):
+class DefaultSettings:
     required_attrs = ()
 
     def __init__(self):
@@ -257,7 +257,7 @@ def import_from_str(value):
         module = importlib.import_module(module_path)
         return getattr(module, class_name)
     except ImportError as e:
-        msg = "Could not import %s for settings. %s: %s." % (value, e.__class__.__name__, e)
+        msg = f"Could not import {value} for settings. {e.__class__.__name__}: {e}."
         raise ImportError(msg)
 
 

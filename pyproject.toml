@@ -1,5 +1,6 @@
 [tool.ruff]
 line-length = 100
+target-version = "py310"
 
 [tool.ruff.lint]
 select = [
@@ -7,6 +8,8 @@ select = [
     "F",
     # isort
     "I",
+    # pyupgrade
+    "UP",
 ]
 
 [tool.ruff.lint.isort]

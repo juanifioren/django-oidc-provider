@@ -1,30 +1,14 @@
-from datetime import datetime
-
-try:
-    from urllib.parse import quote
-    from urllib.parse import urlencode
-except ImportError:
-    from urllib import quote
-    from urllib import urlencode
-try:
-    from urllib.parse import parse_qs
-    from urllib.parse import urlsplit
-except ImportError:
-    from urlparse import parse_qs
-    from urlparse import urlsplit
 import json
+import time
 import uuid
+from datetime import datetime
+from datetime import timedelta
 from unittest.mock import Mock
 from unittest.mock import patch
-
-from freezegun import freeze_time
-
-try:
-    from django.urls import reverse
-except ImportError:
-    from django.core.urlresolvers import reverse
-import time
-from datetime import timedelta
+from urllib.parse import parse_qs
+from urllib.parse import quote
+from urllib.parse import urlencode
+from urllib.parse import urlsplit
 
 import jwt
 from django.contrib.auth.models import AnonymousUser
@@ -34,7 +18,9 @@ from django.test import Client as HttpClient
 from django.test import RequestFactory
 from django.test import TestCase
 from django.test import override_settings
+from django.urls import reverse
 from django.utils import timezone
+from freezegun import freeze_time
 
 from oidc_provider import settings
 from oidc_provider.lib.endpoints.authorize import AuthorizeEndpoint
@@ -55,7 +41,7 @@ from oidc_provider.views import AuthorizeView
 from oidc_provider.views import TokenView
 
 
-class AuthorizeEndpointMixin(object):
+class AuthorizeEndpointMixin:
     def _auth_request(self, method, data=None, is_user_authenticated=False, consent_form=True):
         """
         GET sends an authorization request. POST submits the consent form, which always
@@ -1274,7 +1260,7 @@ class ResponseTypeEnforcementTestCase(TestCase, AuthorizeEndpointMixin):
     def _assert_unauthorized(self, location, response_type):
         self.assertIn("error=unauthorized_client", location)
         self.assertIn(
-            quote("response_type '{0}' is not allowed for this client".format(response_type)),
+            quote(f"response_type '{response_type}' is not allowed for this client"),
             location,
         )
         self.assertNotIn("code=", location)

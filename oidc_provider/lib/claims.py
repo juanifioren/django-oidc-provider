@@ -39,7 +39,7 @@ STANDARD_CLAIMS = {
 ID_TOKEN_CLAIMS = ["sub", "iss", "aud", "exp", "iat", "auth_time", "nonce", "at_hash", "c_hash"]
 
 
-class ScopeClaims(object):
+class ScopeClaims:
     # Names of the claims returned by the scope_ methods, listed in discovery's
     # claims_supported. They can't be found automatically, since they're built per user.
     claims_supported = []
