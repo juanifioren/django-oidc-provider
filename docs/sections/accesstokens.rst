@@ -56,6 +56,72 @@ The access token can be sent in any of the three ways from `RFC 6750 <https://to
 
 The same applies to your own views protected with ``protected_resource_view``.
 
+.. _jwt_access_tokens:
+
+JWT Access Tokens
+=================
+
+By default access tokens are random strings, so an API has to ask the provider about each one (userinfo or :ref:`introspection <tokenintrospection>`). With ``OIDC_ACCESS_TOKEN_JWT`` they are signed JWTs following `RFC 9068 <https://datatracker.ietf.org/doc/html/rfc9068>`_, and your APIs can verify them on their own with the provider's public keys::
+
+    # settings.py
+    OIDC_ACCESS_TOKEN_JWT = True
+    OIDC_ACCESS_TOKEN_JWT_AUDIENCE = "https://api.example.com"
+
+    # Optional: add your own claims.
+    OIDC_ACCESS_TOKEN_JWT_PROCESSING_HOOK = "myproject.oidc.access_token_claims"
+
+    # myproject/oidc.py
+    def access_token_claims(claims, token, request, **kwargs):
+        if token.user:
+            claims["roles"] = list(token.user.groups.values_list("name", flat=True))
+        return claims
+
+The token response looks the same, but ``access_token`` is now a JWT. Decoded, it looks like this::
+
+    # header
+    {"alg": "RS256", "typ": "at+jwt", "kid": "..."}
+
+    # payload
+    {
+        "iss": "http://localhost:8000/openid",
+        "aud": "https://api.example.com",
+        "sub": "1",
+        "client_id": "651462",
+        "scope": "openid email",
+        "iat": 1765360000,
+        "exp": 1765363600,
+        "jti": "82b35f3d810f4cf49dd7a52d4b22a594",
+        "roles": ["editors"]
+    }
+
+* Tokens are always signed with the provider's RSA keys (RS256), also for HS256 clients, since your APIs don't have the client secret. The keys are published at the ``jwks_uri`` of the discovery document.
+* ``sub`` is the user's ``sub``, like in the ID Token. For the client credentials grant it's the ``client_id``.
+* ``jti`` is the random string stored in ``Token.access_token``. The provider uses it to find the token, so nothing changes in the database: userinfo, introspection, ``protected_resource_view`` and the admin keep working, and deleting a ``Token`` still revokes it on the provider.
+* Turning the setting on or off doesn't break tokens already issued: both kinds are accepted.
+
+An API can verify a token like this, using `PyJWT <https://pyjwt.readthedocs.io/>`_::
+
+    import jwt
+
+    jwks = jwt.PyJWKClient("http://localhost:8000/openid/jwks")  # cached between requests
+
+    def verify(access_token):
+        if jwt.get_unverified_header(access_token).get("typ") != "at+jwt":
+            raise jwt.InvalidTokenError("Not an access token")
+        key = jwks.get_signing_key_from_jwt(access_token).key
+        return jwt.decode(
+            access_token,
+            key,
+            algorithms=["RS256"],
+            audience="https://api.example.com",
+            issuer="http://localhost:8000/openid",
+        )
+
+Always check ``typ``: an ID Token is signed with the same keys, and the check stops one from being used as an access token (RFC 9068, section 4).
+
+.. warning::
+    An API that only verifies the JWT won't notice a revoked token until it expires. Keep ``OIDC_TOKEN_EXPIRE`` short (e.g. 5 to 15 minutes) and use refresh tokens, or use introspection for sensitive operations.
+
 Expiration and Refresh of Access Tokens
 =======================================
 

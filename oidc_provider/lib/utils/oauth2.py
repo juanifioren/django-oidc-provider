@@ -5,6 +5,7 @@ from base64 import b64decode
 from django.http import HttpResponse
 
 from oidc_provider.lib.errors import BearerTokenError
+from oidc_provider.lib.utils.token import access_token_lookup_value
 from oidc_provider.models import Token
 
 logger = logging.getLogger(__name__)
@@ -80,7 +81,10 @@ def protected_resource_view(scopes=None, unprotected_methods=None):
 
             try:
                 try:
-                    kwargs["token"] = Token.objects.get(access_token=access_token)
+                    lookup_value = access_token_lookup_value(access_token)
+                    if not lookup_value:
+                        raise Token.DoesNotExist()
+                    kwargs["token"] = Token.objects.get(access_token=lookup_value)
                 except Token.DoesNotExist:
                     logger.debug("[UserInfo] Token does not exist")
                     raise BearerTokenError("invalid_token")

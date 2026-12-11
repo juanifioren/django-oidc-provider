@@ -186,46 +186,56 @@ def create_code(
     return code
 
 
+def get_rsa_keys():
+    """
+    Return the provider's RSA keys, as published in the JWKS endpoint.
+    Returns a list of keys compatible with PyJWT.
+    """
+    keys = []
+    current_kids = set()
+
+    for rsakey in RSAKey.objects.all():
+        cache_key = f"rsa_key_{rsakey.kid}"
+        current_kids.add(cache_key)
+
+        if cache_key not in _rsa_key_cache:
+            # Load the RSA private key using cryptography (expensive operation)
+            private_key = serialization.load_pem_private_key(
+                rsakey.key.encode("utf-8"),
+                password=None,
+            )
+            # Also cache the public key to avoid repeated .public_key() calls
+            public_key = private_key.public_key()
+            _rsa_key_cache[cache_key] = {"private_key": private_key, "public_key": public_key}
+
+        key_pair = _rsa_key_cache[cache_key]
+        keys.append(
+            {
+                "key": key_pair["private_key"],
+                "public_key": key_pair["public_key"],
+                "kid": rsakey.kid,
+                "algorithm": "RS256",
+            }
+        )
+
+    # Clean up stale cache entries (keys that no longer exist in DB)
+    stale_keys = set(_rsa_key_cache.keys()) - current_kids
+    for stale_key in stale_keys:
+        del _rsa_key_cache[stale_key]
+
+    if not keys:
+        raise Exception("You must add at least one RSA Key.")
+
+    return keys
+
+
 def get_client_alg_keys(client):
     """
     Takes a client and returns the set of keys associated with it.
     Returns a list of keys compatible with PyJWT.
     """
     if client.jwt_alg == "RS256":
-        keys = []
-        current_kids = set()
-
-        for rsakey in RSAKey.objects.all():
-            cache_key = f"rsa_key_{rsakey.kid}"
-            current_kids.add(cache_key)
-
-            if cache_key not in _rsa_key_cache:
-                # Load the RSA private key using cryptography (expensive operation)
-                private_key = serialization.load_pem_private_key(
-                    rsakey.key.encode("utf-8"),
-                    password=None,
-                )
-                # Also cache the public key to avoid repeated .public_key() calls
-                public_key = private_key.public_key()
-                _rsa_key_cache[cache_key] = {"private_key": private_key, "public_key": public_key}
-
-            key_pair = _rsa_key_cache[cache_key]
-            keys.append(
-                {
-                    "key": key_pair["private_key"],
-                    "public_key": key_pair["public_key"],
-                    "kid": rsakey.kid,
-                    "algorithm": "RS256",
-                }
-            )
-
-        # Clean up stale cache entries (keys that no longer exist in DB)
-        stale_keys = set(_rsa_key_cache.keys()) - current_kids
-        for stale_key in stale_keys:
-            del _rsa_key_cache[stale_key]
-
-        if not keys:
-            raise Exception("You must add at least one RSA Key.")
+        keys = get_rsa_keys()
     elif client.jwt_alg == "HS256":
         # NOTE: HS256 does not have any expensive key parsing, so we don't need the
         #       same key caching as RS256.
@@ -239,3 +249,91 @@ def get_client_alg_keys(client):
         raise Exception("Unsupported key algorithm.")
 
     return keys
+
+
+# JWT access tokens (RFC 9068) use this "typ" header, so an ID Token can't be used as one.
+ACCESS_TOKEN_JWT_TYPE = "at+jwt"
+
+
+def encode_access_token(token, request=None):
+    """
+    Return the access token to send to the client.
+
+    With OIDC_ACCESS_TOKEN_JWT it's a JWT signed with the provider's RSA keys (RFC 9068).
+    Its jti is the random string stored in Token.access_token, which is used to find
+    the token again. Otherwise it's that random string. The JWT is kept on the token
+    instance, so the response and the ID Token's at_hash use the same value.
+    """
+    if not settings.get("OIDC_ACCESS_TOKEN_JWT"):
+        return token.access_token
+
+    if getattr(token, "access_token_jwt", None):
+        return token.access_token_jwt
+
+    if token.user is not None:
+        sub = settings.get("OIDC_IDTOKEN_SUB_GENERATOR", import_str=True)(user=token.user)
+    else:
+        # No resource owner (client_credentials): sub identifies the client (RFC 9068 2.2).
+        sub = token.client.client_id
+
+    claims = {
+        "iss": get_issuer(request=request),
+        "exp": int(token.expires_at.timestamp()),
+        "aud": settings.get("OIDC_ACCESS_TOKEN_JWT_AUDIENCE") or token.client.client_id,
+        "sub": str(sub),
+        "client_id": token.client.client_id,
+        "iat": int(time.time()),
+        "jti": token.access_token,
+        "scope": " ".join(token.scope),
+    }
+    claims = run_processing_hook(
+        claims, "OIDC_ACCESS_TOKEN_JWT_PROCESSING_HOOK", token=token, request=request
+    )
+
+    key_info = get_rsa_keys()[0]
+    token.access_token_jwt = jwt.encode(
+        claims,
+        key_info["key"],
+        algorithm=key_info["algorithm"],
+        headers={"kid": key_info["kid"], "typ": ACCESS_TOKEN_JWT_TYPE},
+    )
+    return token.access_token_jwt
+
+
+def access_token_lookup_value(access_token):
+    """
+    Return the value to look up in Token.access_token for a token sent by a client.
+
+    JWT access tokens (typ at+jwt) are verified and resolved to their jti. Anything
+    else is returned unchanged, so random-string tokens keep working whether
+    OIDC_ACCESS_TOKEN_JWT is on or off. Returns None for a JWT access token that
+    doesn't verify. Expiry is checked against the database, not the JWT.
+    """
+    if not access_token or access_token.count(".") != 2:
+        return access_token
+
+    try:
+        header = jwt.get_unverified_header(access_token)
+    except jwt.InvalidTokenError:
+        return access_token
+    if header.get("typ") != ACCESS_TOKEN_JWT_TYPE:
+        return access_token
+
+    try:
+        keys = get_rsa_keys()
+    except Exception:
+        return None
+
+    for key in keys:
+        try:
+            payload = jwt.decode(
+                access_token,
+                key["public_key"],
+                algorithms=["RS256"],
+                options={"verify_aud": False, "verify_exp": False, "verify_iat": False},
+            )
+        except jwt.InvalidTokenError:
+            continue
+        return payload.get("jti") or None
+
+    return None
