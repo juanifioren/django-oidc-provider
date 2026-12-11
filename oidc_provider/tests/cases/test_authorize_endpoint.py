@@ -37,6 +37,7 @@ from oidc_provider.lib.utils.authorize import strip_prompt_login
 from oidc_provider.models import Code
 from oidc_provider.models import Token
 from oidc_provider.models import UserConsent
+from oidc_provider.models import left_half_hash
 from oidc_provider.signals import authorization_granted
 from oidc_provider.tests.app.utils import FAKE_CODE_CHALLENGE
 from oidc_provider.tests.app.utils import create_fake_client
@@ -1151,6 +1152,44 @@ class AuthorizationHybridFlowTestCase(TestCase, AuthorizeEndpointMixin):
         self.assertEqual(id_token["sub"], front_id_token["sub"])
         self.assertEqual(id_token["aud"], client.client_id)
         self.assertEqual(id_token["nonce"], self.nonce)
+
+    def test_c_hash(self):
+        """
+        ID Tokens returned with a code from the authorization endpoint include c_hash,
+        and at_hash when an access token is returned too.
+        See: https://openid.net/specs/openid-connect-core-1_0.html#HybridIDToken
+        """
+        for client, has_at_hash in [
+            (self.client_code_idtoken, False),
+            (self.client_code_idtoken_token, True),
+        ]:
+            with self.subTest(response_type=next(client.response_type_values())):
+                fragment = self._hybrid_fragment(client)
+                id_token = jwt.decode(fragment["id_token"][0], options={"verify_signature": False})
+
+                self.assertEqual(id_token["c_hash"], left_half_hash(fragment["code"][0]))
+                self.assertEqual("at_hash" in id_token, has_at_hash)
+                if has_at_hash:
+                    self.assertEqual(
+                        id_token["at_hash"], left_half_hash(fragment["access_token"][0])
+                    )
+
+    def test_nonce_is_required_when_an_id_token_is_returned(self):
+        """
+        nonce is REQUIRED for code id_token and code id_token token, and OPTIONAL
+        for code token.
+        See: https://openid.net/specs/openid-connect-core-1_0.html#HybridAuthRequest
+        """
+        for client in [self.client_code_idtoken, self.client_code_idtoken_token]:
+            with self.subTest(response_type=next(client.response_type_values())):
+                fragment = self._hybrid_fragment(client, nonce="")
+                self.assertEqual(fragment["error"], ["invalid_request"])
+                self.assertIn("nonce is required", fragment["error_description"][0])
+                self.assertEqual(fragment["state"], [self.state])
+
+        fragment = self._hybrid_fragment(self.client_code_token, nonce="")
+        self.assertNotIn("error", fragment)
+        self.assertIn("code", fragment)
 
     def test_hybrid_without_openid_scope_is_rejected(self):
         """

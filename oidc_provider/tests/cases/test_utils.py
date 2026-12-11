@@ -16,6 +16,7 @@ from oidc_provider.lib.utils.token import create_id_token
 from oidc_provider.lib.utils.token import create_token
 from oidc_provider.lib.utils.token import get_client_alg_keys
 from oidc_provider.models import Client
+from oidc_provider.models import left_half_hash
 from oidc_provider.tests.app.utils import create_fake_client
 from oidc_provider.tests.app.utils import create_fake_user
 
@@ -272,3 +273,19 @@ class AddParamsToUriTest(TestCase):
         ]
         for uri, params, fragment, expected in cases:
             self.assertEqual(add_params_to_uri(uri, params, fragment=fragment), expected)
+
+
+class LeftHalfHashTest(TestCase):
+    def test_spec_examples(self):
+        """
+        The c_hash and at_hash examples from OIDC Core, Appendix A.
+        See https://openid.net/specs/openid-connect-core-1_0.html#code-id_tokenExample
+        """
+        self.assertEqual(
+            left_half_hash("Qcb0Orv1zh30vL1MPRsbm-diHiMwcLyZvn1arpZv-Jxf_11jnpEX3Tgfvk"),
+            "LDktKdoQak3Pk0cnXxCltA",
+        )
+        self.assertEqual(
+            left_half_hash("jHkWEdUXMU1BwAsC4vtUsZwnNvTIxEl0z9K3vx5KF0Y"),
+            "77QmUPtjPfzWtF2AnpK9RQ",
+        )

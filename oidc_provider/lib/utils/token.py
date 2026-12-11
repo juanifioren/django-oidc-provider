@@ -21,7 +21,7 @@ _rsa_key_cache = {}
 
 
 def create_id_token(
-    token, user, aud, nonce="", at_hash="", request=None, scope=None, auth_time=None
+    token, user, aud, nonce="", at_hash="", request=None, scope=None, auth_time=None, c_hash=""
 ):
     """
     Creates the id_token dictionary.
@@ -57,6 +57,9 @@ def create_id_token(
 
     if at_hash:
         dic["at_hash"] = at_hash
+
+    if c_hash:
+        dic["c_hash"] = c_hash
 
     # Inlude (or not) user standard claims in the id_token.
     if settings.get("OIDC_IDTOKEN_INCLUDE_CLAIMS"):
