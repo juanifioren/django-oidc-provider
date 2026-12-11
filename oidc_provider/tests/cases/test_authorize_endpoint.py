@@ -1056,6 +1056,56 @@ class AuthorizationImplicitFlowTestCase(TestCase, AuthorizeEndpointMixin):
         self.assertEqual(fragment["token_type"], ["bearer"])
         self.assertNotIn("refresh_token", fragment)
 
+    @override_settings(OIDC_TOKEN_EXPIRE=36000, OIDC_IDTOKEN_EXPIRE=600)
+    def test_idtoken_response_has_no_token_type_or_expires_in(self):
+        """
+        `id_token` returns no access token, so no token_type or expires_in either.
+        The ID Token lifetime is its own exp claim (#390).
+        See: https://openid.net/specs/openid-connect-core-1_0.html#ImplicitAuthResponse
+        """
+        data = {
+            "client_id": self.client_no_access.client_id,
+            "redirect_uri": self.client_no_access.default_redirect_uri,
+            "response_type": "id_token",
+            "scope": "openid email",
+            "state": self.state,
+            "nonce": self.nonce,
+            "allow": "Accept",
+        }
+
+        response = self._auth_request("post", data, is_user_authenticated=True)
+
+        fragment = parse_qs(urlsplit(response["Location"]).fragment)
+        self.assertIn("id_token", fragment)
+        self.assertEqual(fragment["state"], [self.state])
+        self.assertNotIn("access_token", fragment)
+        self.assertNotIn("token_type", fragment)
+        self.assertNotIn("expires_in", fragment)
+        id_token = jwt.decode(fragment["id_token"][0], options={"verify_signature": False})
+        self.assertEqual(id_token["exp"] - id_token["iat"], 600)
+
+    @override_settings(OIDC_TOKEN_EXPIRE=36000)
+    def test_idtoken_token_response_has_token_type_and_expires_in(self):
+        """
+        `id_token token` keeps returning token_type and the access token's expires_in.
+        """
+        data = {
+            "client_id": self.client_code.client_id,
+            "redirect_uri": self.client_code.default_redirect_uri,
+            "response_type": "id_token token",
+            "scope": "openid email",
+            "state": self.state,
+            "nonce": self.nonce,
+            "allow": "Accept",
+        }
+
+        response = self._auth_request("post", data, is_user_authenticated=True)
+
+        fragment = parse_qs(urlsplit(response["Location"]).fragment)
+        self.assertIn("access_token", fragment)
+        self.assertEqual(fragment["token_type"], ["bearer"])
+        self.assertEqual(fragment["expires_in"], ["36000"])
+
 
 class AuthorizationHybridFlowTestCase(TestCase, AuthorizeEndpointMixin):
     """
@@ -1127,6 +1177,8 @@ class AuthorizationHybridFlowTestCase(TestCase, AuthorizeEndpointMixin):
         self.assertIn("code", fragment)
         self.assertIn("id_token", fragment)
         self.assertNotIn("access_token", fragment)
+        self.assertNotIn("token_type", fragment)
+        self.assertNotIn("expires_in", fragment)
         self.assertEqual(fragment["state"], [self.state])
         id_token = jwt.decode(fragment["id_token"][0], options={"verify_signature": False})
         self.assertEqual(id_token["nonce"], self.nonce)
@@ -1147,6 +1199,7 @@ class AuthorizationHybridFlowTestCase(TestCase, AuthorizeEndpointMixin):
         self.assertIn("code", fragment)
         self.assertIn("access_token", fragment)
         self.assertEqual(fragment["token_type"], ["bearer"])
+        self.assertIn("expires_in", fragment)
         self.assertNotIn("id_token", fragment)
         self.assertEqual(fragment["state"], [self.state])
 
