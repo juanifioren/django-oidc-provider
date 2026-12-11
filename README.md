@@ -13,7 +13,7 @@ OpenID Connect is a simple identity layer on top of the OAuth 2.0 protocol, whic
 
 `django-oidc-provider` can help you providing out of the box all the endpoints, data and logic needed to add OpenID Connect (and OAuth2) capabilities to your Django projects.
 
-Supports Python 3.10 to 3.14 and Django 3.2, 4.2, 5.2, 6.0 and 6.1 (Django 6.x requires Python 3.12+).
+Supports the latest versions of Django and Python.
 
 [Read documentation for more info.](http://django-oidc-provider.readthedocs.org/)
 
