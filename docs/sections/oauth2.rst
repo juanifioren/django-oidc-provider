@@ -26,6 +26,8 @@ Here we are going to protect a view with a scope called ``read_books``::
 
         return JsonResponse(dic, status=200)
 
+Browsers send a CORS preflight (``OPTIONS``) without the access token before calling an API with an ``Authorization`` header. To let it through, pass ``unprotected_methods=['OPTIONS']`` and answer it in your view without touching ``kwargs['token']``, which isn't set for those requests. The userinfo endpoint does this already.
+
 Client Credentials Grant
 ========================
 
