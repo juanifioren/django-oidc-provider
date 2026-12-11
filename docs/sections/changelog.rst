@@ -8,6 +8,17 @@ All notable changes to this project will be documented in this file.
 Unreleased
 ==========
 
+* Added: The authorize endpoint accepts authorization requests by POST, as OIDC Core 3.1.2.1 requires. A POST without the consent form fields (``csrfmiddlewaretoken``, ``allow`` or the new hidden ``oidc_consent_form`` input) is handled like a GET. The view is now CSRF exempt and checks the CSRF token itself on consent submissions, when ``CsrfViewMiddleware`` is enabled.
+
+  **Upgrade note:** custom ``authorize.html`` templates must keep ``{% csrf_token %}`` and ``{{ hidden_inputs }}`` in the form.
+* Fixed: Reusing an authorization code now revokes the tokens issued from it, as RFC 6749 section 4.1.2 and OIDC Core 3.1.3.2 recommend.
+
+  **Upgrade note:** migration ``0032`` adds an indexed ``code_hash`` column to ``Token``. On large tables, creating the index can take a while. Tokens issued before the upgrade can't be revoked this way.
+* Fixed: ``prompt=none`` with an ``id_token_hint`` for a different user than the logged-in one now returns ``login_required`` (OIDC Core 3.1.2.1). Hints that can't be verified are ignored.
+* Fixed: Requests with ``request_uri`` now get a ``request_uri_not_supported`` error instead of the parameter being ignored, and discovery says ``request_uri_parameter_supported: false`` (OIDC Core 6.2).
+
+  **Upgrade note:** clients sending ``request_uri`` will now get an error.
+* Fixed: The ``offline_access`` scope is now ignored on implicit requests (no ``code`` in ``response_type``), and it's shown on the consent page (OIDC Core 11).
 * Fixed: The token endpoint now checks that ``redirect_uri`` is identical to the one used in the authorization request, instead of accepting any of the client's registered URIs. A wrong ``redirect_uri`` now returns ``invalid_grant`` instead of ``invalid_client`` (RFC 6749 sections 4.1.3 and 5.2, OIDC Core 3.1.3.2).
 
   **Upgrade note:** migration ``0031`` adds a ``redirect_uri`` column to ``Code``. Codes issued before the upgrade keep the old check until they expire.

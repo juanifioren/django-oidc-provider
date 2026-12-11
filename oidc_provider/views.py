@@ -11,15 +11,18 @@ try:
 except ImportError:
     from django.core.urlresolvers import reverse
 
+from django.conf import settings as django_settings
 from django.contrib.auth import logout as django_user_logout
 from django.core.cache import cache
 from django.db import router
 from django.db import transaction
 from django.http import HttpResponse
 from django.http import JsonResponse
+from django.middleware.csrf import CsrfViewMiddleware
 from django.shortcuts import render
 from django.template.loader import render_to_string
 from django.utils.decorators import method_decorator
+from django.utils.module_loading import import_string
 from django.views.decorators.clickjacking import xframe_options_exempt
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
@@ -61,10 +64,49 @@ OIDC_TEMPLATES = settings.get("OIDC_TEMPLATES")
 after_end_session_hook = settings.get("OIDC_AFTER_END_SESSION_HOOK", import_str=True)
 
 
+# Field the consent form (hidden_inputs.html) adds, to tell its submissions apart
+# from authorization requests sent with POST.
+CONSENT_FORM_FIELD = "oidc_consent_form"
+CONSENT_FORM_FIELDS = ("csrfmiddlewaretoken", "allow", CONSENT_FORM_FIELD)
+
+
+def csrf_failure_response(request):
+    """
+    Check the CSRF token like CsrfViewMiddleware would, if the project uses it.
+    Return a response if the check fails, else None.
+    """
+    for path in django_settings.MIDDLEWARE or []:
+        try:
+            middleware_class = import_string(path)
+        except ImportError:
+            continue
+        if isinstance(middleware_class, type) and issubclass(middleware_class, CsrfViewMiddleware):
+            return middleware_class(lambda r: None).process_view(request, None, (), {})
+    return None
+
+
+# Authorization requests can come from other sites with POST (OIDC Core 3.1.2.1), so
+# CSRF is checked only for consent form submissions, in post().
+@method_decorator(csrf_exempt, name="dispatch")
 class AuthorizeView(View):
     authorize_endpoint_class = AuthorizeEndpoint
 
     def get(self, request, *args, **kwargs):
+        return self.authorization_request(request, request.get_full_path())
+
+    @staticmethod
+    def is_consent_submission(request):
+        return any(field in request.POST for field in CONSENT_FORM_FIELDS)
+
+    @staticmethod
+    def post_params_as_path(request):
+        """The path of a POST request, with its parameters as a query string."""
+        params = {
+            key: value for key, value in request.POST.items() if key not in CONSENT_FORM_FIELDS
+        }
+        return "{0}?{1}".format(request.path, urlencode(params))
+
+    def authorization_request(self, request, full_path):
         authorize = self.authorize_endpoint_class(request)
 
         try:
@@ -85,7 +127,7 @@ class AuthorizeView(View):
                         )
                     else:
                         django_user_logout(request)
-                        next_page = strip_prompt_login(request.get_full_path())
+                        next_page = strip_prompt_login(full_path)
                         return redirect_to_login(next_page, settings.get("OIDC_LOGIN_URL"))
 
                 if "select_account" in authorize.params["prompt"]:
@@ -98,9 +140,17 @@ class AuthorizeView(View):
                         )
                     else:
                         django_user_logout(request)
-                        return redirect_to_login(
-                            request.get_full_path(), settings.get("OIDC_LOGIN_URL")
-                        )
+                        return redirect_to_login(full_path, settings.get("OIDC_LOGIN_URL"))
+
+                # With prompt=none the client expects the user of its id_token_hint;
+                # another user is logged in (OIDC Core 3.1.2.1).
+                if (
+                    "none" in authorize.params["prompt"]
+                    and authorize.id_token_hint_is_for_another_user()
+                ):
+                    raise AuthorizeError(
+                        authorize.params["redirect_uri"], "login_required", authorize.grant_type
+                    )
 
                 if {"none", "consent"}.issubset(authorize.params["prompt"]):
                     raise AuthorizeError(
@@ -115,9 +165,7 @@ class AuthorizeView(View):
                             authorize.params["redirect_uri"], "login_required", authorize.grant_type
                         )
                     django_user_logout(request)
-                    return redirect_to_login(
-                        request.get_full_path(), settings.get("OIDC_LOGIN_URL")
-                    )
+                    return redirect_to_login(full_path, settings.get("OIDC_LOGIN_URL"))
 
                 # Disabling require_consent is an explicit administrative consent decision
                 # (OIDC Core 3.1.2.4), so it applies to public clients too.
@@ -167,10 +215,10 @@ class AuthorizeView(View):
                         authorize.params["redirect_uri"], "login_required", authorize.grant_type
                     )
                 if "login" in authorize.params["prompt"]:
-                    next_page = strip_prompt_login(request.get_full_path())
+                    next_page = strip_prompt_login(full_path)
                     return redirect_to_login(next_page, settings.get("OIDC_LOGIN_URL"))
 
-                return redirect_to_login(request.get_full_path(), settings.get("OIDC_LOGIN_URL"))
+                return redirect_to_login(full_path, settings.get("OIDC_LOGIN_URL"))
 
         except (ClientIdError, RedirectUriError) as error:
             context = {
@@ -186,6 +234,14 @@ class AuthorizeView(View):
             return redirect(uri)
 
     def post(self, request, *args, **kwargs):
+        if not self.is_consent_submission(request):
+            # An authorization request sent with POST (OIDC Core 3.1.2.1).
+            return self.authorization_request(request, self.post_params_as_path(request))
+
+        csrf_failure = csrf_failure_response(request)
+        if csrf_failure is not None:
+            return csrf_failure
+
         authorize = self.authorize_endpoint_class(request)
 
         try:
@@ -193,12 +249,7 @@ class AuthorizeView(View):
 
             if not get_attr_or_callable(request.user, "is_authenticated"):
                 # The session ended on the consent page: log in again, then show it again.
-                params = {
-                    key: value
-                    for key, value in request.POST.items()
-                    if key not in ("csrfmiddlewaretoken", "allow")
-                }
-                next_page = "{0}?{1}".format(request.path, urlencode(params))
+                next_page = self.post_params_as_path(request)
                 return redirect_to_login(next_page, settings.get("OIDC_LOGIN_URL"))
 
             if not request.POST.get("allow"):
@@ -279,6 +330,10 @@ class TokenView(View):
             return self.token_endpoint_class.response(dic)
 
         except TokenError as error:
+            # Outside the transaction above, which the error rolled back.
+            if getattr(token, "unknown_code", None):
+                with transaction.atomic(using=router.db_for_write(Token)):
+                    token.revoke_unknown_code_tokens()
             return self.token_endpoint_class.response(error.create_dict(), status=400)
         except UserAuthError as error:
             return self.token_endpoint_class.response(error.create_dict(), status=403)
@@ -374,6 +429,7 @@ class ProviderInfoView(View):
         dic["token_endpoint_auth_methods_supported"] = ["client_secret_post", "client_secret_basic"]
 
         dic["request_parameter_supported"] = False
+        dic["request_uri_parameter_supported"] = False
 
         if settings.get("OIDC_SESSION_MANAGEMENT_ENABLE"):
             dic["check_session_iframe"] = site_url + reverse("oidc_provider:check-session-iframe")

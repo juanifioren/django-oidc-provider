@@ -66,6 +66,9 @@ class ProviderInfoTestCase(TestCase):
         self.assertIn("code", dic["response_types_supported"])
         self.assertIn("RS256", dic["id_token_signing_alg_values_supported"])
         self.assertEqual(dic["subject_types_supported"], ["public"])
+        self.assertFalse(dic["request_parameter_supported"])
+        # Defaults to true when missing, so it must be sent.
+        self.assertFalse(dic["request_uri_parameter_supported"])
 
     @override_settings(OIDC_DISCOVERY_CACHE_ENABLE=True)
     @patch("oidc_provider.views.ProviderInfoView._build_cache_key")

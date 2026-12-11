@@ -395,6 +395,61 @@ class TokenTestCase(TestCase):
         response_dic = json.loads(response.content.decode("utf-8"))
         self.assertEqual(response_dic["error"], "invalid_grant")
 
+    def test_reused_code_revokes_its_tokens(self):
+        """
+        If a code is used more than once, the request is denied and the tokens issued
+        from it are revoked, including refreshed ones.
+        See https://datatracker.ietf.org/doc/html/rfc6749#section-4.1.2
+        """
+        code = self._create_code()
+        response = self._post_request(self._auth_code_post_data(code=code.code))
+        first = json.loads(response.content.decode("utf-8"))
+
+        response = self._post_request(self._refresh_token_post_data(first["refresh_token"]))
+        refreshed = json.loads(response.content.decode("utf-8"))
+        self.assertEqual(self._get_userinfo(refreshed["access_token"]).status_code, 200)
+
+        # An unrelated token of the same client and user.
+        other = self._post_request(self._auth_code_post_data(code=self._create_code().code))
+        other = json.loads(other.content.decode("utf-8"))
+
+        response = self._post_request(self._auth_code_post_data(code=code.code))
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(json.loads(response.content.decode("utf-8"))["error"], "invalid_grant")
+        self.assertFalse(Token.objects.filter(refresh_token=refreshed["refresh_token"]).exists())
+        self.assertEqual(self._get_userinfo(refreshed["access_token"]).status_code, 401)
+        self.assertTrue(Token.objects.filter(access_token=other["access_token"]).exists())
+
+    def test_reused_code_by_another_client_revokes_nothing(self):
+        code = self._create_code()
+        response = self._post_request(self._auth_code_post_data(code=code.code))
+        access_token = json.loads(response.content.decode("utf-8"))["access_token"]
+
+        self.client = create_fake_client(response_type="code")
+        response = self._post_request(self._auth_code_post_data(code=code.code))
+
+        self.assertEqual(json.loads(response.content.decode("utf-8"))["error"], "invalid_grant")
+        self.assertTrue(Token.objects.filter(access_token=access_token).exists())
+
+    def test_unknown_code_revokes_nothing(self):
+        code = self._create_code()
+        response = self._post_request(self._auth_code_post_data(code=code.code))
+        access_token = json.loads(response.content.decode("utf-8"))["access_token"]
+
+        for unknown in ["", "not-a-code"]:
+            response = self._post_request(self._auth_code_post_data(code=unknown))
+            self.assertEqual(response.status_code, 400)
+        self.assertTrue(Token.objects.filter(access_token=access_token).exists())
+
+    @override_settings(OIDC_GRANT_TYPE_PASSWORD_ENABLE=True)
+    def test_tokens_from_other_grants_have_no_code_hash(self):
+        response = self._post_request(
+            self._password_grant_post_data(), self._password_grant_auth_header()
+        )
+        access_token = json.loads(response.content.decode("utf-8"))["access_token"]
+        self.assertEqual(Token.objects.get(access_token=access_token).code_hash, "")
+
     @override_settings(OIDC_TOKEN_EXPIRE=720, OIDC_IDTOKEN_INCLUDE_CLAIMS=True)
     def test_scope_is_ignored_for_auth_code(self):
         """

@@ -33,6 +33,11 @@ JWT_ALGS = [
 CLIENT_SECRET_HASH_PREFIX = "sha256$"
 
 
+def hash_code(code):
+    """SHA-256 of an authorization code, stored on the tokens issued from it."""
+    return sha256(code.encode("utf-8")).hexdigest()
+
+
 def left_half_hash(value):
     """
     The at_hash / c_hash value: base64url of the left half of the SHA-256 hash of the value.
@@ -289,6 +294,16 @@ class Token(BaseCodeTokenModel):
         null=True, blank=True, verbose_name=_("Refresh Token Expiration Date")
     )
     _id_token = models.TextField(verbose_name=_("ID Token"))
+    code_hash = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        verbose_name=_("Code Hash"),
+        help_text=_(
+            "SHA-256 of the authorization code the token comes from, to revoke it if the "
+            "code is used again."
+        ),
+    )
 
     class Meta:
         verbose_name = _("Token")
@@ -296,6 +311,7 @@ class Token(BaseCodeTokenModel):
         indexes = [
             models.Index(fields=["expires_at"], name="oidc_token_expires_idx"),
             models.Index(fields=["user", "expires_at"], name="oidc_token_user_expires_idx"),
+            models.Index(fields=["code_hash"], name="oidc_token_code_hash_idx"),
         ]
 
     @property

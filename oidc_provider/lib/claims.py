@@ -175,6 +175,13 @@ class StandardScopeClaims(ScopeClaims):
 
         return dic
 
+    # Shown on the consent page. The refresh token comes with the code, there are no claims.
+    # See https://openid.net/specs/openid-connect-core-1_0.html#OfflineAccess
+    info_offline_access = (
+        _("Offline access"),
+        _("Keep access to this information when you're not using the app."),
+    )
+
     info_address = (
         _("Address information"),
         _("Access to your address. Includes country, locality, street and other information."),
