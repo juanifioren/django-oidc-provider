@@ -2,11 +2,136 @@
 {% load i18n %}
 
 {% block content %}
+{% url 'oidc_provider:provider-info' as discovery_url %}
+{% url 'oidc_provider:authorize' as authorize_url %}
+{% url 'oidc_provider:token' as token_url %}
+{% url 'oidc_provider:userinfo' as userinfo_url %}
+{% url 'oidc_provider:jwks' as jwks_url %}
+{% url 'oidc_provider:end-session' as end_session_url %}
+{% url 'oidc_provider:token-introspection' as introspection_url %}
+{% with base=request.scheme|add:"://"|add:request.get_host %}
 
-<section>
-    <h1>{% trans 'Welcome' %}{% if user.is_authenticated %} {{ user.username }}{% endif %}!</h1>
-    <p class="lead text-body-secondary">{% blocktrans %}This is an example of an OpenID Connect 1.0 Provider. Built with the <a href="https://www.djangoproject.com/" target="_blank" rel="noopener">Django Framework</a> and <a href="https://github.com/juanifioren/django-oidc-provider" target="_blank" rel="noopener">django-oidc-provider</a> package.{% endblocktrans %}</p>
-    <p><a href="{% url 'admin:oidc_provider_client_changelist' %}" class="btn btn-primary btn-lg">{% trans 'Create your clients' %}</a></p>
+<section class="container hero">
+    <svg class="hero-art" viewBox="0 0 240 150" fill="none" aria-hidden="true">
+        <ellipse cx="120" cy="80" rx="110" ry="46" stroke="#bfdbfe" stroke-width="2" stroke-dasharray="4 7"/>
+        <ellipse cx="120" cy="80" rx="76" ry="30" stroke="#93c5fd" stroke-width="2" stroke-dasharray="2 6"/>
+        <circle cx="22" cy="68" r="7" fill="#60a5fa"/>
+        <circle cx="214" cy="96" r="5" fill="#93c5fd"/>
+        <circle cx="178" cy="54" r="4" fill="#3b82f6"/>
+        <defs><linearGradient id="shield" x1="90" y1="18" x2="150" y2="136" gradientUnits="userSpaceOnUse"><stop stop-color="#3b82f6"/><stop offset="1" stop-color="#1e40af"/></linearGradient></defs>
+        <path d="M120 16 158 30v34c0 28-17 49-38 58-21-9-38-30-38-58V30l38-14Z" fill="url(#shield)"/>
+        <path d="M120 16 158 30v34c0 28-17 49-38 58V16Z" fill="#fff" fill-opacity=".08"/>
+        <circle cx="120" cy="60" r="12" stroke="#fff" stroke-width="5"/>
+        <path d="M120 72v24M120 86h10M120 94h7" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+    </svg>
+    <h1>{% if user.is_authenticated %}{% blocktrans with name=user.get_username %}Welcome, <span>{{ name }}</span>!{% endblocktrans %}{% else %}{% trans 'One login for' %} <span>{% trans 'all your apps' %}</span>{% endif %}</h1>
+    <p>{% blocktrans %}This is an example OpenID Connect 1.0 Provider built with <strong>django-oidc-provider</strong>.<br>Register a client and your apps can start logging users in.{% endblocktrans %}</p>
+    <div class="buttons">
+        <a href="{% url 'admin:oidc_provider_client_add' %}" class="btn btn-primary btn-lg">{% trans 'Create a client' %}</a>
+        <a href="{{ discovery_url }}" class="btn btn-secondary btn-lg">{% trans 'View discovery document' %}</a>
+    </div>
 </section>
 
+<section class="container">
+    <div class="grid">
+        <a class="feature" href="https://django-oidc-provider.readthedocs.io/en/latest/sections/installation.html" target="_blank" rel="noopener">
+            <span class="feature-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg></span>
+            <h3>{% trans 'Documentation' %}</h3>
+            <p>{% trans 'Settings, templates, hooks and every supported spec.' %}</p>
+        </a>
+        <a class="feature" href="https://django-oidc-provider.readthedocs.io/en/latest/sections/relyingparties.html" target="_blank" rel="noopener">
+            <span class="feature-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6"/></svg></span>
+            <h3>{% trans 'Relying parties' %}</h3>
+            <p>{% trans 'Client types, redirect URIs, consent and logout options.' %}</p>
+        </a>
+        <a class="feature" href="https://github.com/juanifioren/django-oidc-provider" target="_blank" rel="noopener">
+            <span class="feature-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"/></svg></span>
+            <h3>{% trans 'Source and issues' %}</h3>
+            <p>{% trans 'Report bugs, ask questions or contribute on GitHub.' %}</p>
+        </a>
+    </div>
+</section>
+
+<section class="container mt-12">
+    <h2 class="section-title">{% trans 'What to do next' %}</h2>
+    <div class="grid-2">
+        <div class="panel">
+            <div class="step">
+                <span class="step-num">1</span>
+                <div class="step-body">
+                    <h3>{% trans 'Register a client' %}</h3>
+                    <p>{% url "admin:oidc_provider_client_add" as client_add_url %}{% blocktrans %}Add one in the <a href="{{ client_add_url }}">admin</a>, or from <code>python manage.py shell</code>:{% endblocktrans %}</p>
+<pre class="code"><span class="k">from</span> oidc_provider.models <span class="k">import</span> Client, ResponseType
+
+client = Client(
+    name=<span class="s">"My App"</span>,
+    client_id=<span class="s">"my-app"</span>,
+    client_type=<span class="s">"confidential"</span>,
+)
+client.redirect_uris = [<span class="s">"http://localhost:3000/callback"</span>]
+client.set_secret(<span class="s">"change-me"</span>)
+client.save()
+client.response_types.add(ResponseType.objects.get(value=<span class="s">"code"</span>))</pre>
+                </div>
+            </div>
+            <div class="step">
+                <span class="step-num">2</span>
+                <div class="step-body">
+                    <h3>{% trans 'Point your app to the discovery document' %}</h3>
+                    <p>{% trans 'Most OIDC libraries only need the issuer URL, the client ID and the secret.' %}</p>
+<pre class="code"><span class="c"># Endpoints, keys and supported features</span>
+curl {{ base }}{{ discovery_url }}</pre>
+                </div>
+            </div>
+            <div class="step">
+                <span class="step-num">3</span>
+                <div class="step-body">
+                    <h3>{% trans 'Send the user to the authorization endpoint' %}</h3>
+                    <p>{% trans 'After logging in and giving consent, the user comes back to your redirect URI with a code.' %}</p>
+<pre class="code">{{ base }}{{ authorize_url }}?client_id=<span class="s">my-app</span>
+    &amp;response_type=<span class="s">code</span>&amp;scope=<span class="s">openid+profile+email</span>
+    &amp;redirect_uri=<span class="s">http://localhost:3000/callback</span>&amp;state=<span class="s">xyz</span></pre>
+                </div>
+            </div>
+            <div class="step">
+                <span class="step-num">4</span>
+                <div class="step-body">
+                    <h3>{% trans 'Exchange the code and get the user' %}</h3>
+                    <p>{% trans 'Your server swaps the code for tokens, then calls userinfo with the access token.' %}</p>
+<pre class="code">curl -X POST {{ base }}{{ token_url }} -u <span class="s">my-app:change-me</span> \
+    -d grant_type=<span class="s">authorization_code</span> -d code=<span class="s">CODE</span> \
+    -d redirect_uri=<span class="s">http://localhost:3000/callback</span>
+
+curl {{ base }}{{ userinfo_url }} \
+    -H <span class="s">"Authorization: Bearer ACCESS_TOKEN"</span></pre>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-head">
+                <h2>{% trans 'Demo account' %}</h2>
+            </div>
+            <dl class="endpoints">
+                <div><dt>{% trans 'Username' %}</dt><dd class="mono">admin</dd></div>
+                <div><dt>{% trans 'Password' %}</dt><dd class="mono">admin</dd></div>
+            </dl>
+            <div class="panel-head" style="border-top: 1px solid var(--slate-200);">
+                <h2>{% trans 'Endpoints' %}</h2>
+                <span class="muted small">{{ request.get_host }}</span>
+            </div>
+            <dl class="endpoints">
+                <div><dt>{% trans 'Discovery' %}</dt><dd><a class="mono" href="{{ discovery_url }}">{{ discovery_url }}</a></dd></div>
+                <div><dt>{% trans 'Authorization' %}</dt><dd class="mono">{{ authorize_url }}</dd></div>
+                <div><dt>{% trans 'Token' %}</dt><dd class="mono">{{ token_url }}</dd></div>
+                <div><dt>{% trans 'Userinfo' %}</dt><dd class="mono">{{ userinfo_url }}</dd></div>
+                <div><dt>JWKS</dt><dd><a class="mono" href="{{ jwks_url }}">{{ jwks_url }}</a></dd></div>
+                <div><dt>{% trans 'Introspection' %}</dt><dd class="mono">{{ introspection_url }}</dd></div>
+                <div><dt>{% trans 'End session' %}</dt><dd class="mono">{{ end_session_url }}</dd></div>
+            </dl>
+        </div>
+    </div>
+</section>
+
+{% endwith %}
 {% endblock %}

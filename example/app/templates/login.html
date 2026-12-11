@@ -1,27 +1,35 @@
 {% extends 'base.html' %}
 {% load i18n %}
 
+{% block title %}{% trans 'Sign in' %}{% endblock %}
+
 {% block content %}
 
-<div class="row">
-    <div class="col-md-6 offset-md-3">
+<div class="container container-sm">
+    <div class="card">
+        <div class="icon-circle">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        </div>
+        <h1>{% trans 'Sign in to your account' %}</h1>
+        <p class="muted small mb-6">{% trans 'Apps using this provider will ask you to sign in here.' %}</p>
+
         <form method="post" action="{% url 'login' %}">
             {% csrf_token %}
             <input type="hidden" name="next" value="{{ next }}">
             {% if form.errors %}
-            <div class="alert alert-danger" role="alert">
+            <div class="alert alert-error" role="alert">
                 {% trans "Your username and password didn't match. Please try again." %}
             </div>
             {% endif %}
-            <div class="mb-3">
-                <input class="form-control form-control-lg" type="text" name="username" placeholder="{% trans 'Username' %}" autocomplete="username" required>
+            <div class="field">
+                <label class="label" for="username">{% trans 'Username' %}</label>
+                <input class="input" id="username" type="text" name="username" autocomplete="username" autofocus required>
             </div>
-            <div class="mb-3">
-                <input class="form-control form-control-lg" type="password" name="password" placeholder="{% trans 'Password' %}" autocomplete="current-password" required>
+            <div class="field">
+                <label class="label" for="password">{% trans 'Password' %}</label>
+                <input class="input" id="password" type="password" name="password" autocomplete="current-password" required>
             </div>
-            <div class="d-grid">
-                <button class="btn btn-primary btn-lg" type="submit">{% trans 'Enter' %}</button>
-            </div>
+            <button class="btn btn-primary btn-lg btn-block mt-6" type="submit">{% trans 'Sign in' %}</button>
         </form>
     </div>
 </div>

@@ -1,11 +1,18 @@
 {% extends 'base.html' %}
+{% load i18n %}
+
+{% block title %}{{ error }}{% endblock %}
 
 {% block content %}
 
-<div class="row">
-    <div class="col-md-6 offset-md-3">
-        <h2>{{ error }}</h2>
-        <p class="lead">{{ description }}</p>
+<div class="container container-sm">
+    <div class="card">
+        <div class="icon-circle danger">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+        </div>
+        <h1>{{ error }}</h1>
+        <p class="muted">{{ description }}</p>
+        <a class="btn btn-secondary mt-6" href="{% url 'home' %}">{% trans 'Back to home' %}</a>
     </div>
 </div>
 

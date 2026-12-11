@@ -1,43 +1,177 @@
 {% load i18n %}
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}django-oidc-provider{% endblock %}</title>
+    <style>
+        /* Example OP styles: a small Tailwind-like palette and components, no build step. */
+        :root {
+          --blue-50: #eff6ff; --blue-100: #dbeafe; --blue-200: #bfdbfe; --blue-300: #93c5fd;
+          --blue-400: #60a5fa; --blue-500: #3b82f6; --blue-600: #2563eb; --blue-700: #1d4ed8;
+          --blue-800: #1e40af; --blue-900: #1e3a8a; --blue-950: #172554;
+          --slate-50: #f8fafc; --slate-100: #f1f5f9; --slate-200: #e2e8f0; --slate-300: #cbd5e1;
+          --slate-400: #94a3b8; --slate-500: #64748b; --slate-600: #475569; --slate-700: #334155;
+          --slate-900: #0f172a;
+          --red-50: #fef2f2; --red-200: #fecaca; --red-700: #b91c1c;
+          --green-500: #22c55e;
+          --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+          --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+          --shadow-lg: 0 10px 15px -3px rgb(15 23 42 / 0.08), 0 4px 6px -4px rgb(15 23 42 / 0.08);
+          --radius: 0.75rem;
+          font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
 
-    <title>{% trans 'OpenID Provider Example' %}</title>
+        *, *::before, *::after { box-sizing: border-box; }
+        html { -webkit-font-smoothing: antialiased; }
+        body {
+          margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+          color: var(--slate-700); line-height: 1.5;
+          background: radial-gradient(ellipse 80% 50% at 50% -10%, var(--blue-100), transparent), var(--slate-50);
+        }
+        a { color: var(--blue-600); text-decoration: none; }
+        a:hover { color: var(--blue-800); text-decoration: underline; text-underline-offset: 3px; }
+        h1, h2, h3 { color: var(--slate-900); line-height: 1.2; margin: 0; }
+        code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.875em; }
 
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
+        .container { width: 100%; max-width: 72rem; margin: 0 auto; padding: 0 1.5rem; }
+        .container-sm { max-width: 28rem; }
+        main { flex: 1; padding: 3rem 0 4rem; }
+
+        /* Header */
+        .header { position: sticky; top: 0; z-index: 10; background: rgb(255 255 255 / 0.8); backdrop-filter: blur(8px); border-bottom: 1px solid var(--slate-200); }
+        .header .container { display: flex; align-items: center; justify-content: space-between; height: 4rem; }
+        .brand { white-space: nowrap; display: flex; align-items: center; gap: 0.625rem; font-weight: 600; color: var(--slate-900); }
+        .brand:hover { color: var(--slate-900); text-decoration: none; }
+        .brand-logo { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 0.5rem; background: linear-gradient(135deg, var(--blue-500), var(--blue-700)); color: #fff; box-shadow: var(--shadow); }
+        .nav { display: flex; align-items: center; gap: 0.25rem; }
+        .nav-link { padding: 0.5rem 0.75rem; border-radius: 0.5rem; font-size: 0.875rem; font-weight: 500; color: var(--slate-600); background: none; border: 0; cursor: pointer; font-family: inherit; }
+        .nav-link:hover { color: var(--slate-900); background: var(--slate-100); text-decoration: none; }
+        .nav form { margin: 0; }
+
+        /* Buttons */
+        .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.625rem 1.125rem; border-radius: 0.5rem; font: inherit; font-size: 0.875rem; font-weight: 600; border: 1px solid transparent; cursor: pointer; transition: background-color .15s, box-shadow .15s, color .15s; }
+        .btn:hover { text-decoration: none; }
+        .btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--blue-200); }
+        .btn-primary { background: var(--blue-600); color: #fff; box-shadow: var(--shadow-sm); }
+        .btn-primary:hover { background: var(--blue-700); color: #fff; }
+        .btn-secondary { background: #fff; color: var(--slate-700); border-color: var(--slate-300); box-shadow: var(--shadow-sm); }
+        .btn-secondary:hover { background: var(--slate-50); color: var(--slate-900); }
+        .btn-lg { padding: 0.75rem 1.5rem; font-size: 1rem; }
+        .btn-block { width: 100%; }
+
+        /* Cards and forms */
+        .card { background: #fff; border: 1px solid var(--slate-200); border-radius: var(--radius); box-shadow: var(--shadow-lg); padding: 2rem; }
+        .card h1, .card h2 { font-size: 1.5rem; margin-bottom: 0.5rem; }
+        .muted { color: var(--slate-500); }
+        .small { font-size: 0.875rem; }
+        .label { display: block; font-size: 0.875rem; font-weight: 500; color: var(--slate-700); margin-bottom: 0.375rem; }
+        .input { display: block; width: 100%; padding: 0.625rem 0.875rem; font: inherit; color: var(--slate-900); background: #fff; border: 1px solid var(--slate-300); border-radius: 0.5rem; box-shadow: var(--shadow-sm); }
+        .input:focus { outline: none; border-color: var(--blue-500); box-shadow: 0 0 0 3px var(--blue-100); }
+        .field { margin-bottom: 1rem; }
+        .stack > * + * { margin-top: 0.75rem; }
+        .alert { padding: 0.75rem 1rem; border-radius: 0.5rem; font-size: 0.875rem; margin-bottom: 1rem; }
+        .alert-error { background: var(--red-50); border: 1px solid var(--red-200); color: var(--red-700); }
+        .icon-circle { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 999px; background: var(--blue-100); color: var(--blue-700); margin-bottom: 1.25rem; }
+        .icon-circle.danger { background: var(--red-50); color: var(--red-700); }
+
+        /* Consent */
+        .scopes { list-style: none; margin: 1.5rem 0; padding: 0; border: 1px solid var(--slate-200); border-radius: 0.5rem; }
+        .scopes li { display: flex; gap: 0.75rem; padding: 0.875rem 1rem; }
+        .scopes li + li { border-top: 1px solid var(--slate-200); }
+        .scopes strong { display: block; color: var(--slate-900); font-size: 0.9375rem; }
+        .check { flex: none; width: 1.25rem; height: 1.25rem; margin-top: 0.125rem; color: var(--blue-600); }
+        .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+
+        /* Home */
+        .hero { text-align: center; padding-top: 2rem; padding-bottom: 3.5rem; }
+        .hero-art { width: 15rem; height: auto; margin: 0 auto 1.5rem; display: block; }
+        .hero h1 { font-size: clamp(2rem, 4vw, 3rem); font-weight: 800; letter-spacing: -0.025em; }
+        .hero h1 span { background: linear-gradient(90deg, var(--blue-600), var(--blue-400)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        .hero p strong { color: var(--slate-900); font-weight: 700; }
+        .hero p { max-width: 44rem; margin: 1rem auto 0; font-size: 1.125rem; color: var(--slate-600); }
+        .hero .buttons { margin-top: 2rem; display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap; }
+
+        .section-title { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--blue-700); margin-bottom: 1rem; }
+        .grid { display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
+        .grid-2 { display: grid; gap: 1.5rem; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
+        @media (max-width: 56rem) { .grid-2 { grid-template-columns: minmax(0, 1fr); } }
+        .feature { display: block; padding: 1.5rem; background: #fff; border: 1px solid var(--slate-200); border-radius: var(--radius); box-shadow: var(--shadow-sm); color: inherit; transition: border-color .15s, box-shadow .15s, transform .15s; }
+        .feature:hover { border-color: var(--blue-300); box-shadow: var(--shadow-lg); transform: translateY(-2px); text-decoration: none; color: inherit; }
+        .feature h3 { font-size: 1rem; margin: 0.875rem 0 0.25rem; }
+        .feature p { margin: 0; font-size: 0.875rem; color: var(--slate-500); }
+        .feature-icon { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 0.5rem; background: var(--blue-50); color: var(--blue-600); border: 1px solid var(--blue-100); }
+
+        .panel { background: #fff; border: 1px solid var(--slate-200); border-radius: var(--radius); box-shadow: var(--shadow-sm); overflow: hidden; }
+        .panel-head { padding: 1rem 1.25rem; border-bottom: 1px solid var(--slate-200); display: flex; justify-content: space-between; align-items: center; }
+        .panel-head h2 { font-size: 1rem; }
+        .endpoints { margin: 0; }
+        .endpoints div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.625rem 1.25rem; font-size: 0.875rem; }
+        .endpoints div + div { border-top: 1px solid var(--slate-100); }
+        .endpoints dt { color: var(--slate-500); white-space: nowrap; }
+        .endpoints dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+
+        .footer { border-top: 1px solid var(--slate-200); background: #fff; font-size: 0.875rem; color: var(--slate-500); }
+        .footer .container { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding-top: 1.25rem; padding-bottom: 1.25rem; }
+        @media (max-width: 40rem) {
+            .hide-sm { display: none; }
+            main { padding-top: 2rem; }
+            .hero { padding-top: 0.5rem; }
+            .hero-art { width: 11rem; }
+            .step { padding: 1.25rem 1rem; gap: 0.75rem; }
+            .card { padding: 1.5rem; }
+        }
+        .text-center { text-align: center; }
+        .mt-6 { margin-top: 1.5rem; } .mt-12 { margin-top: 3rem; } .mb-6 { margin-bottom: 1.5rem; }
+
+        /* Code */
+        .code { margin: 0.75rem 0 0; background: var(--slate-900); color: var(--slate-200); border-radius: 0.5rem; padding: 1rem 1.125rem; overflow-x: auto; font-size: 0.8125rem; line-height: 1.7; box-shadow: var(--shadow); }
+        .code .c { color: var(--slate-400); } .code .k { color: var(--blue-300); } .code .s { color: #a5f3fc; }
+        .step { display: flex; gap: 1rem; padding: 1.5rem; }
+        .step + .step { border-top: 1px solid var(--slate-200); }
+        .step-num { flex: none; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 999px; background: var(--blue-600); color: #fff; font-weight: 700; font-size: 0.875rem; box-shadow: 0 0 0 4px var(--blue-100); }
+        .step-body { min-width: 0; flex: 1; }
+        .step h3 { font-size: 1rem; margin-top: 0.25rem; }
+        .step p { margin: 0.25rem 0 0; font-size: 0.875rem; color: var(--slate-600); }
+    </style>
 </head>
 <body>
 
-    <nav class="navbar navbar-expand bg-body-tertiary fixed-top">
+    <header class="header">
         <div class="container">
-            <a class="navbar-brand" href="{% url 'home' %}">{% trans 'OpenID Provider Example' %}</a>
-            <ul class="navbar-nav ms-auto align-items-center">
+            <a class="brand" href="{% url 'home' %}">
+                <span class="brand-logo">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+                </span>
+                django-oidc-provider
+            </a>
+            <nav class="nav">
                 {% if user.is_authenticated %}
-                {% if user.is_superuser %}
-                <li class="nav-item"><a class="nav-link" href="{% url 'admin:index' %}">{% trans 'Admin' %}</a></li>
-                {% endif %}
-                <li class="nav-item">
+                    {% if user.is_superuser %}<a class="nav-link" href="{% url 'admin:index' %}">{% trans 'Admin' %}</a>{% endif %}
                     {# Django 5+ only accepts POST requests on LogoutView. #}
-                    <form method="post" action="{% url 'logout' %}" class="m-0">
+                    <form method="post" action="{% url 'logout' %}">
                         {% csrf_token %}
-                        <button type="submit" class="btn btn-link nav-link">{% trans 'Logout' %}</button>
+                        <button type="submit" class="nav-link">{% trans 'Logout' %}</button>
                     </form>
-                </li>
                 {% else %}
-                <li class="nav-item"><a class="nav-link" href="{% url 'login' %}">{% trans 'Login' %}</a></li>
-                <li class="nav-item"><a class="nav-link" href="https://github.com/juanifioren/django-oidc-provider" target="_blank" rel="noopener">{% trans 'View on GitHub' %}</a></li>
+                    <a class="nav-link hide-sm" href="https://django-oidc-provider.readthedocs.io/" target="_blank" rel="noopener">{% trans 'Docs' %}</a>
+                    <a class="nav-link hide-sm" href="https://github.com/juanifioren/django-oidc-provider" target="_blank" rel="noopener">GitHub</a>
+                    <a class="btn btn-primary" href="{% url 'login' %}">{% trans 'Login' %}</a>
                 {% endif %}
-            </ul>
+            </nav>
         </div>
-    </nav>
+    </header>
 
-    <main class="container" style="margin-top: 120px;">
-    {% block content %}{% endblock %}
+    <main>
+        {% block content %}{% endblock %}
     </main>
+
+    <footer class="footer">
+        <div class="container">
+            <span>{% blocktrans %}Built with <a href="https://www.djangoproject.com/" target="_blank" rel="noopener">Django</a> and <a href="https://github.com/juanifioren/django-oidc-provider" target="_blank" rel="noopener">django-oidc-provider</a>.{% endblocktrans %}</span>
+        </div>
+    </footer>
 
 </body>
 </html>

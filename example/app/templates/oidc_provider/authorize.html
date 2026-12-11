@@ -1,25 +1,35 @@
 {% extends 'base.html' %}
 {% load i18n %}
 
+{% block title %}{% trans 'Request for Permission' %}{% endblock %}
+
 {% block content %}
 
-<div class="row">
-    <div class="col-md-6 offset-md-3">
-        <h2>{% trans 'Request for Permission' %}</h2>
-        <p class="lead">Client <i>{{ client.name }}</i> would like to access this information of you.</p>
+<div class="container container-sm">
+    <div class="card">
+        <div class="icon-circle">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        </div>
+        <h1>{% trans 'Request for Permission' %}</h1>
+        <p class="muted">{% blocktrans with name=client.name %}<strong>{{ name }}</strong> would like to access this information about you.{% endblocktrans %}</p>
         <form method="post" action="{% url 'oidc_provider:authorize' %}">
             {% csrf_token %}
             {{ hidden_inputs }}
-            <ul>
+            <ul class="scopes">
                 {% for scope in scopes %}
-                <li><strong>{{ scope.name }}</strong><br><i class="text-body-secondary">{{ scope.description }}</i></li>
+                <li>
+                    <svg class="check" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.86-9.81a.75.75 0 0 0-1.22-.88l-3.24 4.5-1.6-1.6a.75.75 0 0 0-1.06 1.06l2.22 2.22a.75.75 0 0 0 1.14-.09l3.76-5.21Z" clip-rule="evenodd"/></svg>
+                    <div><strong>{{ scope.name }}</strong><span class="muted small">{{ scope.description }}</span></div>
+                </li>
                 {% endfor %}
             </ul>
-            <div class="d-grid gap-2">
+            <div class="actions">
+                {# Accept goes first, so it's the button Enter submits. #}
                 <input type="submit" class="btn btn-primary btn-lg" name="allow" value="{% trans 'Accept' %}">
-                <input type="submit" class="btn btn-secondary" value="{% trans 'Decline' %}">
+                <input type="submit" class="btn btn-secondary btn-lg" value="{% trans 'Decline' %}">
             </div>
         </form>
+        <p class="muted small text-center mt-6">{% blocktrans with user=user.get_username %}Signed in as <strong>{{ user }}</strong>{% endblocktrans %}</p>
     </div>
 </div>
 
