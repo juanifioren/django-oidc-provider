@@ -268,9 +268,11 @@ class AuthorizeEndpoint:
                 if self.grant_type == "hybrid":
                     query_fragment["code"] = code.code
 
-                query_fragment["token_type"] = "bearer"
-
-                query_fragment["expires_in"] = settings.get("OIDC_TOKEN_EXPIRE")
+                # token_type and expires_in describe the access token, so they are only
+                # returned with one (OIDC Core 3.2.2.5 and 3.3.2.5).
+                if "access_token" in query_fragment:
+                    query_fragment["token_type"] = "bearer"
+                    query_fragment["expires_in"] = settings.get("OIDC_TOKEN_EXPIRE")
 
                 # The granted scope may differ from the requested one (RFC 6749 section 4.2.2).
                 if settings.get("OIDC_RESTRICT_SCOPES_TO_CLIENT"):

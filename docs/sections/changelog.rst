@@ -8,6 +8,8 @@ All notable changes to this project will be documented in this file.
 Unreleased
 ==========
 
+* Fixed: Authorization responses without an access token (``response_type`` ``id_token`` or ``code id_token``) no longer include ``token_type`` and ``expires_in``, as OIDC Core 3.2.2.5 says. ``expires_in`` is the access token's lifetime. The ID Token's is its ``exp`` claim (#390).
+
 1.0.0
 =====
 
