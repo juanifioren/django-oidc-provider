@@ -209,13 +209,24 @@ def run_processing_hook(subject, hook_settings_name, **kwargs):
     return subject
 
 
-def cors_allow_all_origins(response):
+def cors_allow_all_origins(response, request=None, methods=None):
     """
-    Add a header to permit CORS requests without credentials from any origin.
+    Add headers to permit CORS requests without credentials from any origin. Pass the
+    request and the allowed methods to answer preflight (OPTIONS) requests too.
     Does nothing when OIDC_CORS_ENABLE is disabled.
     """
-    if settings.get("OIDC_CORS_ENABLE"):
-        response["Access-Control-Allow-Origin"] = "*"
+    if not settings.get("OIDC_CORS_ENABLE"):
+        return response
+
+    response["Access-Control-Allow-Origin"] = "*"
+
+    if request is not None and request.method == "OPTIONS" and methods:
+        response["Access-Control-Allow-Methods"] = methods
+        if "HTTP_ACCESS_CONTROL_REQUEST_HEADERS" in request.META:
+            response["Access-Control-Allow-Headers"] = request.META[
+                "HTTP_ACCESS_CONTROL_REQUEST_HEADERS"
+            ]
+
     return response
 
 
