@@ -82,7 +82,7 @@ Somewhere in your Django ``settings.py``::
 
 Inside your oidc_provider_settings.py file add the following class::
 
-    from django.utils.translation import ugettext_lazy as _
+    from django.utils.translation import gettext_lazy as _
     from oidc_provider.lib.claims import ScopeClaims
 
     class CustomScopeClaims(ScopeClaims):
@@ -114,6 +114,9 @@ Inside your oidc_provider_settings.py file add the following class::
 
 .. note::
     If a field is empty or ``None`` inside the dictionary you return on the ``scope_scopename`` method, it will be cleaned from the response.
+
+.. note::
+    ``OIDC_USERINFO`` only fills the standard claims listed above, and the standard scopes are always returned, so you don't need to redefine ``scope_profile``. Other keys you add to that dict are not returned: put custom claims in a ``scope_`` method like ``scope_foo``.
 
 Scopes and claims in discovery
 ==============================
