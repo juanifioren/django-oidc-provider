@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 Unreleased
 ==========
 
+* Added: Dynamic client registration (OpenID Connect Dynamic Client Registration 1.0, RFC 7591), so clients like MCP clients can register themselves. Enable it with ``OIDC_REGISTRATION_ENABLE`` and use ``OIDC_REGISTRATION_PROCESSING_HOOK`` to require an initial access token or adjust new clients. Off by default, and no database changes. Thanks @wayward710 and @jblemee for #318 (#59).
 * Fixed: Redirects to the client keep its ``redirect_uri`` exactly as registered. Error responses no longer add a second ``?`` when it has a query string, and ``state`` is now URL-encoded. Custom schemes like ``myapp:///callback`` keep their ``//`` and empty query values are kept, in authorize and end session redirects. Hybrid flow errors now use the fragment (OIDC Core 3.3.2.6) (#355).
 * Added: JWT access tokens (RFC 9068) with ``OIDC_ACCESS_TOKEN_JWT``, so APIs can verify access tokens without calling the provider. Also new: ``OIDC_ACCESS_TOKEN_JWT_AUDIENCE`` and ``OIDC_ACCESS_TOKEN_JWT_PROCESSING_HOOK``. Off by default, and no database changes (#299).
 * Fixed: CORS preflight (``OPTIONS``) requests to the userinfo endpoint no longer get a 401, so browser apps can send the access token in the ``Authorization`` header. ``protected_resource_view`` has a new ``unprotected_methods`` argument for this. Thanks @zvyn (#304, #321).
