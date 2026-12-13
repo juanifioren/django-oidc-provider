@@ -134,11 +134,15 @@ class TokenEndpoint:
                 logger.debug("[Token] Missing refresh token")
                 raise TokenError("invalid_grant")
 
+            # Lock the row, so two concurrent requests can't both rotate the same
+            # refresh token (the second one gets invalid_grant).
             try:
-                self.token = Token.objects.get(
+                self.token = Token.objects.select_for_update(nowait=True).get(
                     refresh_token=self.params["refresh_token"], client=self.client
                 )
-
+            except DatabaseError:
+                logger.debug("[Token] Refresh token is being used by another request")
+                raise TokenError("invalid_grant")
             except Token.DoesNotExist:
                 logger.debug("[Token] Refresh token does not exist")
                 raise TokenError("invalid_grant")
@@ -305,8 +309,12 @@ class TokenEndpoint:
         # Store the token.
         token.save()
 
-        # Forget the old token.
-        self.token.delete()
+        # Forget the old token. If another request already deleted it (databases
+        # without row locks), reject this one, so only one new token survives.
+        deleted, _ = Token.objects.filter(pk=self.token.pk).delete()
+        if not deleted:
+            logger.debug("[Token] Refresh token was already used")
+            raise TokenError("invalid_grant")
 
         dic = {
             "access_token": access_token,

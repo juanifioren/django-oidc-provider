@@ -24,6 +24,7 @@ from django.views.decorators.http import require_http_methods
 
 import oidc_provider.lib.utils
 from oidc_provider.lib.endpoints.introspection import INTROSPECTION_SCOPE
+from oidc_provider.lib.endpoints.token import TokenEndpoint
 from oidc_provider.lib.utils.oauth2 import protected_resource_view
 from oidc_provider.lib.utils.token import create_code
 from oidc_provider.lib.utils.token import decode_id_token
@@ -545,6 +546,50 @@ class TokenTestCase(TestCase):
         for claim in ("iss", "sub", "aud"):
             self.assertEqual(id_token1[claim], id_token2[claim])
         self.assertNotIn("nonce", id_token2)
+
+    def _get_refresh_token(self):
+        code = self._create_code()
+        response = self._post_request(self._auth_code_post_data(code=code.code))
+        return json.loads(response.content.decode("utf-8"))["refresh_token"]
+
+    def test_refresh_token_locked_by_another_request_is_rejected(self):
+        """
+        The refresh token row is locked, so a concurrent request using the same
+        refresh token gets invalid_grant instead of a second token.
+        """
+        refresh_token = self._get_refresh_token()
+
+        with patch("django.db.models.query.QuerySet.select_for_update") as select_for_update:
+            select_for_update.side_effect = DatabaseError()
+            response = self._post_request(self._refresh_token_post_data(refresh_token))
+            select_for_update.assert_called_once_with(nowait=True)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(json.loads(response.content.decode("utf-8"))["error"], "invalid_grant")
+        self.assertEqual(Token.objects.count(), 1)
+
+    def test_refresh_token_used_by_concurrent_request_is_rejected(self):
+        """
+        If another request rotates the refresh token while this one runs (on databases
+        without row locks), this one gets invalid_grant and its new token is rolled back.
+        """
+        refresh_token = self._get_refresh_token()
+        create_token = TokenEndpoint.create_token
+
+        def concurrent_rotation(endpoint, *args, **kwargs):
+            Token.objects.filter(refresh_token=refresh_token).delete()
+            return create_token(endpoint, *args, **kwargs)
+
+        with patch.object(TokenEndpoint, "create_token", concurrent_rotation):
+            response = self._post_request(self._refresh_token_post_data(refresh_token))
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(json.loads(response.content.decode("utf-8"))["error"], "invalid_grant")
+        # No new token was issued. The simulated concurrent delete ran in this request's
+        # transaction, so the rollback restores the original token too.
+        self.assertEqual(
+            list(Token.objects.values_list("refresh_token", flat=True)), [refresh_token]
+        )
 
     def test_refresh_token_of_another_client_is_rejected(self):
         """
