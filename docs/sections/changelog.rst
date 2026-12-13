@@ -8,6 +8,9 @@ All notable changes to this project will be documented in this file.
 Unreleased
 ==========
 
+* Added: ``grant_types_supported`` and ``code_challenge_methods_supported`` in the discovery document. Without them, clients assumed only the ``authorization_code`` and ``implicit`` grants, and MCP clients refuse providers that don't list PKCE support. ``password`` is listed only when ``OIDC_GRANT_TYPE_PASSWORD_ENABLE`` is on.
+* Added: Rewrote the OAuth2 Server docs, covering every grant, PKCE, refresh tokens and how APIs check access tokens.
+
 1.0.1
 =====
 

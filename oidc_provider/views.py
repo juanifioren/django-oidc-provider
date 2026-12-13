@@ -460,6 +460,15 @@ class ProviderInfoView(View):
         dic["response_types_supported"] = self.types_supported
         dic["response_modes_supported"] = ["query", "fragment", "form_post"]
 
+        # Without it, clients assume only authorization_code and implicit (OIDC Discovery 3).
+        grant_types = ["authorization_code", "implicit", "refresh_token", "client_credentials"]
+        if settings.get("OIDC_GRANT_TYPE_PASSWORD_ENABLE"):
+            grant_types.append("password")
+        dic["grant_types_supported"] = grant_types
+
+        # PKCE (RFC 7636). Clients like MCP clients refuse to continue without it.
+        dic["code_challenge_methods_supported"] = ["S256", "plain"]
+
         dic["jwks_uri"] = site_url + reverse("oidc_provider:jwks")
 
         dic["id_token_signing_alg_values_supported"] = ["HS256", "RS256"]
