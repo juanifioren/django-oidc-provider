@@ -8,6 +8,11 @@ All notable changes to this project will be documented in this file.
 Unreleased
 ==========
 
+1.0.1
+=====
+
+*2026-12-13*
+
 * Fixed: Two concurrent requests with the same refresh token could both succeed, leaving two valid tokens. The refresh token is now locked while it's rotated, so the second request gets ``invalid_grant``.
 * Fixed: Authorization responses without an access token (``response_type`` ``id_token`` or ``code id_token``) no longer include ``token_type`` and ``expires_in``, as OIDC Core 3.2.2.5 says. ``expires_in`` is the access token's lifetime. The ID Token's is its ``exp`` claim (#390).
 
