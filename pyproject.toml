@@ -42,7 +42,7 @@ dependencies = [
 [project.urls]
 Homepage = "https://github.com/juanifioren/django-oidc-provider"
 Documentation = "https://django-oidc-provider.readthedocs.io/"
-Changelog = "https://django-oidc-provider.readthedocs.io/en/latest/sections/changelog.html"
+Changelog = "https://django-oidc-provider.readthedocs.io/en/master/sections/changelog.html"
 
 [tool.hatch.version]
 path = "oidc_provider/version.py"
