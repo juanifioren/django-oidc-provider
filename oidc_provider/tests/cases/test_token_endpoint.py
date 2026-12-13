@@ -1260,6 +1260,72 @@ class TokenTestCase(TestCase):
 
         assert json.loads(response.content.decode("utf-8")).get("error") == "invalid_grant"
 
+    def _pkce_token_request(self, code_challenge, method, code_verifier):
+        code = create_code(
+            user=self.user,
+            client=self.client,
+            scope=["openid", "email"],
+            nonce=FAKE_NONCE,
+            is_authentication=True,
+            code_challenge=code_challenge,
+            code_challenge_method=method,
+        )
+        code.save()
+        post_data = self._auth_code_post_data(code=code.code)
+        post_data["code_verifier"] = code_verifier
+        response = self._post_request(post_data)
+        return response.status_code, json.loads(response.content.decode("utf-8"))
+
+    def test_pkce_wrong_code_verifier(self):
+        """
+        A code_verifier that doesn't match the code_challenge is rejected.
+        See https://datatracker.ietf.org/doc/html/rfc7636#section-4.6
+        """
+        status, body = self._pkce_token_request(FAKE_CODE_CHALLENGE, "S256", "x" * 43)
+
+        self.assertEqual(status, 400)
+        self.assertEqual(body["error"], "invalid_grant")
+        self.assertFalse(Token.objects.exists())
+
+    def test_pkce_plain_method(self):
+        """
+        With the plain method, the code_verifier must equal the code_challenge.
+        See https://datatracker.ietf.org/doc/html/rfc7636#section-4.2
+        """
+        status, body = self._pkce_token_request(FAKE_CODE_VERIFIER, "plain", FAKE_CODE_VERIFIER)
+        self.assertEqual(status, 200)
+        self.assertIn("access_token", body)
+
+        status, body = self._pkce_token_request(FAKE_CODE_VERIFIER, "plain", "x" * 43)
+        self.assertEqual(status, 400)
+        self.assertEqual(body["error"], "invalid_grant")
+
+    def test_unsupported_grant_type(self):
+        """
+        See https://datatracker.ietf.org/doc/html/rfc6749#section-5.2
+        """
+        post_data = self._client_credentials_post_data()
+        post_data["grant_type"] = "urn:ietf:params:oauth:grant-type:device_code"
+
+        response = self._post_request(post_data)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            json.loads(response.content.decode("utf-8"))["error"], "unsupported_grant_type"
+        )
+
+    def test_malformed_basic_auth_header(self):
+        """
+        A Basic header that can't be decoded is treated as no client credentials.
+        """
+        post_data = {"grant_type": "client_credentials"}
+        extras = {"HTTP_AUTHORIZATION": "Basic not-base64!"}
+
+        response = self._post_request(post_data, extras)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(json.loads(response.content.decode("utf-8"))["error"], "invalid_client")
+
     @override_settings(OIDC_INTROSPECTION_VALIDATE_AUDIENCE_SCOPE=False)
     def test_client_credentials_grant_type(self):
         fake_scopes_list = ["scopeone", "scopetwo", INTROSPECTION_SCOPE]

@@ -1,6 +1,7 @@
 import json
 import random
 import time
+from base64 import urlsafe_b64encode
 from unittest.mock import patch
 from urllib.parse import urlencode
 
@@ -86,6 +87,25 @@ class IntrospectionTestCase(TestCase):
 
     def test_token_not_found_returns_inactive(self):
         response = self._make_request(access_token="invalid")
+        self._assert_inactive(response)
+
+    def test_no_token_returns_inactive(self):
+        response = self._make_request(access_token="")
+        self._assert_inactive(response)
+
+    def test_unverifiable_jwt_returns_inactive(self):
+        # Looks like a JWT access token (typ at+jwt) but isn't signed by the provider.
+        header = urlsafe_b64encode(b'{"alg":"RS256","typ":"at+jwt"}').rstrip(b"=").decode()
+        response = self._make_request(access_token=f"{header}.e30.c2ln")
+        self._assert_inactive(response)
+
+    def test_client_without_introspection_scope_returns_inactive(self):
+        """
+        Only clients with the token_introspection scope can introspect tokens.
+        """
+        self.resource.scope = [self.aud]
+        self.resource.save()
+        response = self._make_request()
         self._assert_inactive(response)
 
     def test_scope_no_audience_returns_inactive(self):

@@ -75,6 +75,26 @@ class ProviderInfoTestCase(TestCase):
         request = self.factory.get(reverse("oidc_provider:provider-info"))
         return json.loads(ProviderInfoView.as_view()(request).content.decode("utf-8"))
 
+    def test_grant_types_supported(self):
+        """
+        Discovery lists the grant types, so clients don't assume only the default
+        authorization_code and implicit. password is listed only when enabled.
+        See https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderMetadata
+        """
+        self.assertEqual(
+            self._discovery()["grant_types_supported"],
+            ["authorization_code", "implicit", "refresh_token", "client_credentials"],
+        )
+        with self.settings(OIDC_GRANT_TYPE_PASSWORD_ENABLE=True):
+            self.assertIn("password", self._discovery()["grant_types_supported"])
+
+    def test_code_challenge_methods_supported(self):
+        """
+        Discovery lists the PKCE methods. MCP clients refuse providers without it.
+        See https://datatracker.ietf.org/doc/html/rfc8414#section-2
+        """
+        self.assertEqual(self._discovery()["code_challenge_methods_supported"], ["S256", "plain"])
+
     def test_scopes_and_claims_supported(self):
         """
         Discovery lists the supported scopes and claims, both RECOMMENDED.
