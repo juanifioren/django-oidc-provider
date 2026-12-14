@@ -224,6 +224,20 @@ Must be ``False`` to support introspecting client_crendentials tokens.
 
 Default is ``True``.
 
+OIDC_PKCE_REQUIRED
+==================
+
+OPTIONAL. ``bool``. If enabled, every authorization request that returns a code (``code`` and hybrid response types) must include a ``code_challenge`` (`RFC 7636 <https://datatracker.ietf.org/doc/html/rfc7636>`_). Requests without it get an ``invalid_request`` error. Implicit requests aren't affected.
+
+Default is ``False``.
+
+OIDC_PKCE_PLAIN_ENABLE
+======================
+
+OPTIONAL. ``bool``. Whether to accept the ``plain`` PKCE method. Set it to ``False`` to accept only ``S256``, as the OAuth 2.0 security best practices recommend. The discovery document's ``code_challenge_methods_supported`` follows this setting.
+
+Default is ``True``.
+
 OIDC_RESTRICT_SCOPES_TO_CLIENT
 ==============================
 

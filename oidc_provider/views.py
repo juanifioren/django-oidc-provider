@@ -467,7 +467,10 @@ class ProviderInfoView(View):
         dic["grant_types_supported"] = grant_types
 
         # PKCE (RFC 7636). Clients like MCP clients refuse to continue without it.
-        dic["code_challenge_methods_supported"] = ["S256", "plain"]
+        pkce_methods = ["S256"]
+        if settings.get("OIDC_PKCE_PLAIN_ENABLE"):
+            pkce_methods.append("plain")
+        dic["code_challenge_methods_supported"] = pkce_methods
 
         dic["jwks_uri"] = site_url + reverse("oidc_provider:jwks")
 
