@@ -1,14 +1,17 @@
 from django.contrib import admin
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.contrib.messages import get_messages
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.test import RequestFactory
 from django.test import TestCase
+from django.urls import reverse
 
 from oidc_provider.admin import ClientAdmin
 from oidc_provider.admin import ClientForm
 from oidc_provider.models import Client
 from oidc_provider.models import ResponseType
+from oidc_provider.tests.app.utils import create_fake_client
 from oidc_provider.tests.app.utils import create_fake_user
 
 User = get_user_model()
@@ -201,3 +204,19 @@ class ClientFormSecretTest(TestCase):
         self.assertEqual(len(list(get_messages(request))), 0)
         client.refresh_from_db()
         self.assertTrue(client.has_hashed_secret)
+
+
+class ClientAdminViewOnlyTest(TestCase):
+    def test_view_only_user_can_open_client(self):
+        """A staff user with only the view permission can open a client (#365)."""
+        user = create_fake_user()
+        user.is_staff = True
+        user.save()
+        user.user_permissions.add(Permission.objects.get(codename="view_client"))
+        client = create_fake_client(response_type="code")
+        self.client.force_login(user)
+
+        response = self.client.get(reverse("admin:oidc_provider_client_change", args=[client.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, client.client_id)

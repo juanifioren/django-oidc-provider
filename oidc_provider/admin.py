@@ -24,11 +24,13 @@ class ClientForm(ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["client_id"].required = False
-        self.fields["client_id"].widget.attrs["disabled"] = "true"
-        self.fields["client_secret"].required = False
-        self.fields["client_secret"].widget.attrs["disabled"] = "true"
-        self.fields["jwt_alg"].required = False
+        # The fields are missing when the user can only view the client (#365).
+        for name in ("client_id", "client_secret"):
+            if name in self.fields:
+                self.fields[name].required = False
+                self.fields[name].widget.attrs["disabled"] = "true"
+        if "jwt_alg" in self.fields:
+            self.fields["jwt_alg"].required = False
 
     def clean_client_id(self):
         instance = getattr(self, "instance", None)
