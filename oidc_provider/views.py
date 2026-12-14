@@ -144,7 +144,8 @@ class AuthorizeView(View):
                         )
                     else:
                         django_user_logout(request)
-                        return redirect_to_login(full_path, settings.get("OIDC_LOGIN_URL"))
+                        next_page = strip_prompt_login(full_path)
+                        return redirect_to_login(next_page, settings.get("OIDC_LOGIN_URL"))
 
                 # With prompt=none the client expects the user of its id_token_hint;
                 # another user is logged in (OIDC Core 3.1.2.1).
@@ -218,7 +219,7 @@ class AuthorizeView(View):
                     raise AuthorizeError(
                         authorize.params["redirect_uri"], "login_required", authorize.grant_type
                     )
-                if "login" in authorize.params["prompt"]:
+                if {"login", "select_account"} & authorize.params["prompt"]:
                     next_page = strip_prompt_login(full_path)
                     return redirect_to_login(next_page, settings.get("OIDC_LOGIN_URL"))
 
