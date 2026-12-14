@@ -610,11 +610,51 @@ class AuthorizationCodeFlowTestCase(TestCase, AuthorizeEndpointMixin):
         response = self._auth_request("get", data, is_user_authenticated=True)
         self.assertIn(settings.get("OIDC_LOGIN_URL"), response["Location"])
         logout_patched.assert_called_once()
+        self.assertNotIn(
+            quote("select_account"),
+            response["Location"],
+            "Found prompt=select_account, this leads to infinite login loop.",
+        )
+
+        response = self._auth_request("get", data)
+        self.assertIn(settings.get("OIDC_LOGIN_URL"), response["Location"])
+        self.assertNotIn(quote("select_account"), response["Location"])
 
         data["prompt"] = "none select_account"
         response = self._auth_request("get", data, is_user_authenticated=True)
         self.assertIn("error=account_selection_required", response["Location"])
         self.assertTrue(response["Location"].startswith(self.client_code.default_redirect_uri))
+
+    def test_prompt_select_account_ends_after_login(self):
+        """
+        After logging in, the user goes on to consent instead of being sent to the
+        login page again (#388).
+        """
+        self.client.force_login(self.user)
+        url = (
+            reverse("oidc_provider:authorize")
+            + "?"
+            + urlencode(
+                {
+                    "client_id": self.client_code.client_id,
+                    "response_type": "code",
+                    "redirect_uri": self.client_code.default_redirect_uri,
+                    "scope": "openid email",
+                    "state": self.state,
+                    "prompt": "select_account consent",
+                }
+            )
+        )
+
+        response = self.client.get(url)
+        self.assertIn(settings.get("OIDC_LOGIN_URL"), response["Location"])
+        next_page = parse_qs(urlsplit(response["Location"]).query)["next"][0]
+        self.assertIn("consent", parse_qs(urlsplit(next_page).query)["prompt"][0])
+
+        self.client.force_login(self.user)
+        response = self.client.get(next_page)
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, settings.get("OIDC_TEMPLATES")["authorize"])
 
     @patch("oidc_provider.views.render")
     def test_prompt_consent_parameter(self, render_patched):
@@ -806,6 +846,13 @@ class AuthorizationCodeFlowTestCase(TestCase, AuthorizeEndpointMixin):
         self.assertIn("prompt", strip_prompt_login(path2))
         self.assertIn("consent", strip_prompt_login(path1))
         self.assertNotIn("login", strip_prompt_login(path2))
+
+        path4 = "http://idp.com/?prompt=select_account"
+        path5 = "http://idp.com/?prompt=consent select_account login"
+        self.assertNotIn("prompt", strip_prompt_login(path4))
+        self.assertIn("consent", strip_prompt_login(path5))
+        self.assertNotIn("select_account", strip_prompt_login(path5))
+        self.assertNotIn("login", strip_prompt_login(path5))
 
         self.assertIn("prompt", strip_prompt_login(path3))
         self.assertIn("none", strip_prompt_login(path3))
