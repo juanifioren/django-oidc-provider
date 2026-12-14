@@ -12,6 +12,7 @@ Unreleased
 * Added: Rewrote the OAuth2 Server docs, covering every grant, PKCE, refresh tokens and how APIs check access tokens.
 * Added: ``OIDC_PKCE_REQUIRED`` setting to require PKCE in every request that returns a code. Off by default.
 * Added: ``OIDC_PKCE_PLAIN_ENABLE`` setting. Set it to ``False`` to accept only the ``S256`` PKCE method.
+* Fixed: Opening a client in the admin with only the view permission no longer fails with ``KeyError: 'client_id'``. Thanks @hsmajlovic for #366 (#365).
 * Fixed: A ``code_challenge`` without ``code_challenge_method`` is now accepted as ``plain``, as RFC 7636 4.3 says. It used to be rejected.
 * Fixed: The token endpoint now rejects a ``code_verifier`` for a code issued without a ``code_challenge``, which stops PKCE downgrade attacks (RFC 9700 2.1.1).
 
