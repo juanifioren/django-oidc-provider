@@ -108,6 +108,10 @@ class TokenEndpoint:
                 # TODO: We should explain the error.
                 if not (new_code_challenge == self.code.code_challenge):
                     raise TokenError("invalid_grant")
+            elif self.params["code_verifier"] is not None:
+                # PKCE downgrade: a verifier without a challenge (RFC 9700 2.1.1).
+                logger.debug("[Token] code_verifier sent but the code has no code_challenge.")
+                raise TokenError("invalid_grant")
 
         elif self.params["grant_type"] == "password":
             if not settings.get("OIDC_GRANT_TYPE_PASSWORD_ENABLE"):

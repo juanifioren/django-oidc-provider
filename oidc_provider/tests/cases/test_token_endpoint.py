@@ -1300,6 +1300,16 @@ class TokenTestCase(TestCase):
         self.assertEqual(status, 400)
         self.assertEqual(body["error"], "invalid_grant")
 
+    def test_pkce_downgrade_rejected(self):
+        """
+        A code_verifier for a code issued without a code_challenge is rejected.
+        See https://datatracker.ietf.org/doc/html/rfc9700#section-2.1.1
+        """
+        status, body = self._pkce_token_request("", "", FAKE_CODE_VERIFIER)
+        self.assertEqual(status, 400)
+        self.assertEqual(body["error"], "invalid_grant")
+        self.assertFalse(Token.objects.exists())
+
     def test_unsupported_grant_type(self):
         """
         See https://datatracker.ietf.org/doc/html/rfc6749#section-5.2

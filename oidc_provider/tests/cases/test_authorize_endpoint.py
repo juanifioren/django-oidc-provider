@@ -1363,6 +1363,78 @@ class ResponseTypeEnforcementTestCase(TestCase, AuthorizeEndpointMixin):
         self.assertIn("error=invalid_request", location)
         self.assertIn(quote("code_challenge_method must be plain or S256"), location)
 
+    def _pkce_auth_request(self, response_type="code", **pkce):
+        client = create_fake_client(response_type=response_type)
+        client.require_consent = False
+        client.save()
+        data = {
+            "client_id": client.client_id,
+            "redirect_uri": client.default_redirect_uri,
+            "response_type": response_type,
+            "scope": "openid email",
+            "state": "abc",
+            "nonce": "xyz",
+            **pkce,
+        }
+        return self._auth_request("get", data, is_user_authenticated=True)["Location"]
+
+    def test_code_challenge_method_defaults_to_plain(self):
+        """
+        Without code_challenge_method, the method is plain.
+        See https://datatracker.ietf.org/doc/html/rfc7636#section-4.3
+        """
+        location = self._pkce_auth_request(code_challenge=FAKE_CODE_CHALLENGE)
+        self.assertIn("code=", location)
+        code = Code.objects.get()
+        self.assertEqual(code.code_challenge_method, "plain")
+
+    def test_plain_code_challenge_method_disabled(self):
+        """
+        With OIDC_PKCE_PLAIN_ENABLE off, only S256 is accepted.
+        """
+        with self.settings(OIDC_PKCE_PLAIN_ENABLE=False):
+            location = self._pkce_auth_request(
+                code_challenge=FAKE_CODE_CHALLENGE, code_challenge_method="plain"
+            )
+            self.assertIn("error=invalid_request", location)
+            self.assertIn(quote("code_challenge_method must be S256"), location)
+
+            # Omitted means plain, so it is rejected too.
+            location = self._pkce_auth_request(code_challenge=FAKE_CODE_CHALLENGE)
+            self.assertIn("error=invalid_request", location)
+
+            location = self._pkce_auth_request(
+                code_challenge=FAKE_CODE_CHALLENGE, code_challenge_method="S256"
+            )
+            self.assertIn("code=", location)
+
+    def test_pkce_required(self):
+        """
+        With OIDC_PKCE_REQUIRED on, requests that return a code need a code_challenge.
+        See https://datatracker.ietf.org/doc/html/rfc7636#section-4.4.1
+        """
+        with self.settings(OIDC_PKCE_REQUIRED=True):
+            location = self._pkce_auth_request()
+            self.assertIn("error=invalid_request", location)
+            self.assertIn(quote("code_challenge required"), location)
+            self.assertFalse(Code.objects.exists())
+
+            location = self._pkce_auth_request(response_type="code id_token")
+            self.assertIn("error=invalid_request", location)
+
+            location = self._pkce_auth_request(
+                code_challenge=FAKE_CODE_CHALLENGE, code_challenge_method="S256"
+            )
+            self.assertIn("code=", location)
+
+            # Implicit returns no code, so PKCE doesn't apply.
+            location = self._pkce_auth_request(response_type="id_token")
+            self.assertIn("id_token=", location)
+
+    def test_pkce_not_required_by_default(self):
+        location = self._pkce_auth_request()
+        self.assertIn("code=", location)
+
 
 class TestCreateResponseURI(TestCase):
     def setUp(self):

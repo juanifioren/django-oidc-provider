@@ -169,14 +169,31 @@ class AuthorizeEndpoint:
 
         # PKCE validation of the transformation method.
         if self.params["code_challenge"]:
-            if self.params["code_challenge_method"] not in ["plain", "S256"]:
+            # Defaults to plain when omitted (RFC 7636 4.3).
+            if not self.params["code_challenge_method"]:
+                self.params["code_challenge_method"] = "plain"
+            if settings.get("OIDC_PKCE_PLAIN_ENABLE"):
+                allowed_methods = ["plain", "S256"]
+            else:
+                allowed_methods = ["S256"]
+            if self.params["code_challenge_method"] not in allowed_methods:
                 logger.debug("[Authorize] Invalid code_challenge_method.")
                 raise AuthorizeError(
                     self.params["redirect_uri"],
                     "invalid_request",
                     self.grant_type,
-                    description="code_challenge_method must be plain or S256",
+                    description="code_challenge_method must be {}".format(
+                        " or ".join(allowed_methods)
+                    ),
                 )
+        elif self.grant_type != "implicit" and settings.get("OIDC_PKCE_REQUIRED"):
+            logger.debug("[Authorize] Missing code_challenge.")
+            raise AuthorizeError(
+                self.params["redirect_uri"],
+                "invalid_request",
+                self.grant_type,
+                description="code_challenge required",
+            )
 
     def create_code(self):
         code = create_code(

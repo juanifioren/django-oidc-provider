@@ -94,6 +94,8 @@ class ProviderInfoTestCase(TestCase):
         See https://datatracker.ietf.org/doc/html/rfc8414#section-2
         """
         self.assertEqual(self._discovery()["code_challenge_methods_supported"], ["S256", "plain"])
+        with self.settings(OIDC_PKCE_PLAIN_ENABLE=False):
+            self.assertEqual(self._discovery()["code_challenge_methods_supported"], ["S256"])
 
     def test_scopes_and_claims_supported(self):
         """

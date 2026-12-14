@@ -25,7 +25,7 @@ The discovery document (``/.well-known/openid-configuration``) lists them in ``g
 Authorization Code Grant
 ========================
 
-Create a client with the ``code`` response type and a redirect URI. Use PKCE (`RFC 7636 <https://datatracker.ietf.org/doc/html/rfc7636>`_), especially in public clients (apps that can't keep a secret, like mobile and browser apps). The provider doesn't require it, but the OAuth 2.0 security best practices do.
+Create a client with the ``code`` response type and a redirect URI. Use PKCE (`RFC 7636 <https://datatracker.ietf.org/doc/html/rfc7636>`_), especially in public clients (apps that can't keep a secret, like mobile and browser apps). The provider doesn't require it unless you set ``OIDC_PKCE_REQUIRED``, but the OAuth 2.0 security best practices ask clients to use it. Set ``OIDC_PKCE_PLAIN_ENABLE`` to ``False`` to accept only ``S256``.
 
 Send the user to the authorization endpoint with the scopes your API needs, and a ``code_challenge``::
 

@@ -256,6 +256,20 @@ class DefaultSettings:
         return False
 
     @property
+    def OIDC_PKCE_REQUIRED(self):
+        """
+        OPTIONAL. A boolean to require PKCE (RFC 7636) in every request that returns a code.
+        """
+        return False
+
+    @property
+    def OIDC_PKCE_PLAIN_ENABLE(self):
+        """
+        OPTIONAL. A boolean to allow the plain PKCE method. Set it to False to allow only S256.
+        """
+        return True
+
+    @property
     def OIDC_TEMPLATES(self):
         return {
             "authorize": "oidc_provider/authorize.html",
