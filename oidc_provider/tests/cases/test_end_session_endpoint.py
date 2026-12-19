@@ -52,9 +52,10 @@ class EndSessionTestCase(TestCase):
     ):
         query_params = {
             "id_token_hint": self.id_token,
+            "post_logout_redirect_uri": self.url_logout,
         }
         response = self.client.get(self.url, query_params)
-        # ID Token is valid so user was redirected to registered uri.
+        # ID Token is valid so user was redirected to the requested uri.
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.headers["Location"], self.url_logout)
         # User logged out.
@@ -69,6 +70,7 @@ class EndSessionTestCase(TestCase):
     ):
         data = {
             "id_token_hint": self.id_token,
+            "post_logout_redirect_uri": self.url_logout,
         }
         response = self.client.post(self.url, data)
         # ID Token is valid so user was
@@ -83,6 +85,7 @@ class EndSessionTestCase(TestCase):
     def test_state_is_present_and_being_passed_to_logout_url(self):
         query_params = {
             "id_token_hint": self.id_token,
+            "post_logout_redirect_uri": self.url_logout,
             "state": "ABCDE",
         }
         response = self.client.get(self.url, query_params)
@@ -91,6 +94,13 @@ class EndSessionTestCase(TestCase):
         self.assertEqual(
             response.headers["Location"], "{}?state={}".format(self.url_logout, "ABCDE")
         )
+
+    def test_no_post_logout_redirect_uri_not_redirected(self):
+        # RP-Initiated Logout 1.0 section 3: only the post_logout_redirect_uri sent by the
+        # RP is a redirection target, not a registered one it didn't ask for.
+        response = self.client.get(self.url, {"id_token_hint": self.id_token, "state": "ABCDE"})
+        self.assertContains(response, "You've been logged out.", status_code=200)
+        self.assertNotIn("_auth_user_id", self.client.session)
 
     def test_post_logout_uri_not_in_client_urls(self):
         query_params = {
@@ -106,16 +116,14 @@ class EndSessionTestCase(TestCase):
             f"{self.url_prompt}?client_id={self.oidc_client.client_id}",
         )
 
-    def test_prompt_view_redirecting_to_client_post_logout_since_user_unauthenticated(self):
+    def test_prompt_view_show_completed_since_user_unauthenticated(self):
         self.client.logout()
         query_params = {
             "client_id": self.oidc_client.client_id,
         }
         response = self.client.get(self.url_prompt, query_params)
-        # Since user is unauthenticated on the backend, we send it back to client post logout
-        # registered uri.
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.headers["Location"], self.url_logout)
+        # The prompt never redirects back to the client (RP-Initiated Logout 1.0, 3 and 4).
+        self.assertContains(response, "You've been logged out.", status_code=200)
 
     def test_prompt_view_show_completed_since_user_unauthenticated_and_no_client(self):
         self.client.logout()
@@ -169,10 +177,9 @@ class EndSessionTestCase(TestCase):
             "allow": "Anything",  # This means user allowed being logged out.
         }
         response = self.client.post(url_prompt_with_client, data)
-        # Ensure user is now logged out and redirected to client post logout uri.
+        # Ensure user is now logged out, without a redirect to the client.
         self.assertNotIn("_auth_user_id", self.client.session)
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.headers["Location"], self.url_logout)
+        self.assertContains(response, "You've been logged out.", status_code=200)
         # End session hook should be called.
         self.assertTrue(after_end_session_hook.called)
         self.assertTrue(after_end_session_hook.call_count == 1)
@@ -191,10 +198,9 @@ class EndSessionTestCase(TestCase):
             )
         )
         response = self.client.post(url_prompt_with_client)  # No data.
-        # Ensure user is still logged in and redirected to client post logout uri.
+        # Ensure user is still logged in, without a redirect to the client.
         self.assertIn("_auth_user_id", self.client.session)
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.headers["Location"], self.url_logout)
+        self.assertContains(response, "You can now close this window.", status_code=200)
         # End session hook should not be called.
         self.assertFalse(after_end_session_hook.called)
 
@@ -223,20 +229,7 @@ class EndSessionTestCase(TestCase):
         native_uri = "com.example.app:/logged-out"
         self.oidc_client.post_logout_redirect_uris = [native_uri]
         self.oidc_client.save()
-        prompt_url = self.url_prompt + "?" + urlencode({"client_id": self.oidc_client.client_id})
 
-        # Prompt POST, user allows the logout.
-        response = self.client.post(prompt_url, {"allow": "Anything"})
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.headers["Location"], native_uri)
-
-        # Prompt GET, user already logged out.
-        response = self.client.get(prompt_url)
-        self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.headers["Location"], native_uri)
-
-        # End session with id_token_hint and state.
-        self.client.force_login(self.user)
         response = self.client.get(
             self.url,
             {
@@ -297,13 +290,19 @@ class EndSessionTestCase(TestCase):
         self._assert_prompted("not-a-jwt")
 
     def test_expired_id_token_hint_is_accepted(self):
-        response = self.client.get(self.url, {"id_token_hint": self._id_token(exp=1)})
+        response = self.client.get(
+            self.url,
+            {"id_token_hint": self._id_token(exp=1), "post_logout_redirect_uri": self.url_logout},
+        )
         self.assertEqual(response.headers["Location"], self.url_logout)
         self.assertNotIn("_auth_user_id", self.client.session)
 
     def test_hs256_id_token_hint_is_verified_with_client_secret(self):
         self.oidc_client.jwt_alg = "HS256"
         self.oidc_client.save()
-        response = self.client.get(self.url, {"id_token_hint": self._id_token()})
+        response = self.client.get(
+            self.url,
+            {"id_token_hint": self._id_token(), "post_logout_redirect_uri": self.url_logout},
+        )
         self.assertEqual(response.headers["Location"], self.url_logout)
         self.assertNotIn("_auth_user_id", self.client.session)

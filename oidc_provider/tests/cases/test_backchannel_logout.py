@@ -70,7 +70,10 @@ class BackChannelLogoutTestCase(TestCase):
         return decode_id_token(id_token, oidc_client), id_token
 
     def _logout(self, id_token):
-        return self.client.get(reverse("oidc_provider:end-session"), {"id_token_hint": id_token})
+        return self.client.get(
+            reverse("oidc_provider:end-session"),
+            {"id_token_hint": id_token, "post_logout_redirect_uri": "http://example.com/bye"},
+        )
 
     @patch("oidc_provider.lib.utils.logout.send_backchannel_logout_request", return_value=200)
     def test_logout_sends_logout_token(self, send):
