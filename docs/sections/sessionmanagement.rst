@@ -36,7 +36,7 @@ Parameters that are passed as query parameters in the logout request:
 * ``post_logout_redirect_uri``
     OPTIONAL. URL to which the RP is requesting that the End-User's User Agent be redirected after a logout has been performed.
     
-    The value must be a valid, encoded URL that has been registered in the list of "Post Logout Redirect URIs" in your Client (RP) page.
+    The value must be a valid, encoded URL that has been registered in the list of "Post Logout Redirect URIs" in your Client (RP) page. The user is only redirected when it's sent with a valid ``id_token_hint``. Without it, the user sees the logged-out page.
 * ``state``
     OPTIONAL. Opaque value used by the RP to maintain state between the logout request and the callback to the endpoint specified by the ``post_logout_redirect_uri`` query parameter.
 
@@ -53,7 +53,7 @@ We enforce this behavior by displaying a logout consent prompt if it detects any
 * If ``id_token_hint`` is not present or is invalid: not signed by this OP (or the client's secret for HS256), issued by another issuer, or belonging to a different user than the one logged in. Expired ID Tokens are accepted, as the `spec <https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout>`_ recommends.
 * If ``post_logout_redirect_uri`` is not registered in the list of "Post Logout Redirect URIs".
 
-If the user confirms the logout request, we continue the logout flow. To modify the logout consent template create your own ``oidc_provider/end_session_prompt.html``.
+If the user confirms the logout request, we continue the logout flow. The prompt never redirects back to the RP, as the `spec <https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RedirectionAfterLogout>`_ says. To modify the logout consent template create your own ``oidc_provider/end_session_prompt.html``.
 
 **Other scenarios**
 

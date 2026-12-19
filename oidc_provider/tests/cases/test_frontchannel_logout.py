@@ -129,7 +129,12 @@ class FrontChannelLogoutTestCase(TestCase):
         claims, id_token = self._login(self.oidc_client)
 
         response = self.client.get(
-            reverse("oidc_provider:end-session"), {"id_token_hint": id_token, "state": "xyz"}
+            reverse("oidc_provider:end-session"),
+            {
+                "id_token_hint": id_token,
+                "post_logout_redirect_uri": "http://example.com/bye",
+                "state": "xyz",
+            },
         )
 
         self.assertEqual(response.status_code, 200)
@@ -204,7 +209,8 @@ class FrontChannelLogoutTestCase(TestCase):
         )
 
         self.assertTemplateUsed(response, "oidc_provider/end_session_frontchannel.html")
-        self.assertEqual(response.context["next_page"], "http://example.com/bye")
+        # The prompt never redirects back to the client (RP-Initiated Logout 1.0, 3 and 4).
+        self.assertIsNone(response.context["next_page"])
         self.assertEqual(len(response.context["logout_uris"]), 1)
         self.assertNotIn("_auth_user_id", self.client.session)
 
@@ -217,7 +223,7 @@ class FrontChannelLogoutTestCase(TestCase):
             + urlencode({"client_id": self.oidc_client.client_id}),
         )
 
-        self.assertEqual(response.status_code, 302)
+        self.assertTemplateUsed(response, "oidc_provider/end_session_failed.html")
         self.assertIn("_auth_user_id", self.client.session)
 
     def test_logout_without_logged_in_clients_is_unchanged(self):
@@ -237,7 +243,8 @@ class FrontChannelLogoutTestCase(TestCase):
         _, id_token = self._login(other)
 
         response = self.client.get(
-            reverse("oidc_provider:end-session"), {"id_token_hint": id_token}
+            reverse("oidc_provider:end-session"),
+            {"id_token_hint": id_token, "post_logout_redirect_uri": "http://example.com/bye"},
         )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.headers["Location"], "http://example.com/bye")
