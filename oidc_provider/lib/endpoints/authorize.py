@@ -1,3 +1,5 @@
+import base64
+import json
 import logging
 from datetime import datetime
 from datetime import timedelta
@@ -90,6 +92,26 @@ class AuthorizeEndpoint:
         self.params["code_challenge"] = query_dict.get("code_challenge", "")
         self.params["code_challenge_method"] = query_dict.get("code_challenge_method", "")
 
+    def _use_request_object_response_params(self):
+        """
+        Take response_mode and state from an unverified Request Object, only to return the
+        request_not_supported error. Its values supersede the query ones (OIDC Core 6.1),
+        and errors use the supplied Response Mode and echo the state (OAuth 2.0 Multiple
+        Response Type Encoding Practices). The redirect_uri is still the validated one.
+        """
+        try:
+            payload = self.params["request"].split(".")[1]
+            claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+        except Exception:
+            return
+        if not isinstance(claims, dict):
+            return
+
+        if claims.get("response_mode") in ("query", "fragment", "form_post"):
+            self.params["response_mode"] = claims["response_mode"]
+        if isinstance(claims.get("state"), str):
+            self.params["state"] = claims["state"]
+
     def validate_params(self):
         # Client validation.
         try:
@@ -118,6 +140,7 @@ class AuthorizeEndpoint:
 
         # Passing Request Parameters as JWT not supported.
         if self.params["request"]:
+            self._use_request_object_response_params()
             raise AuthorizeError(
                 self.params["redirect_uri"], "request_not_supported", self.grant_type
             )
