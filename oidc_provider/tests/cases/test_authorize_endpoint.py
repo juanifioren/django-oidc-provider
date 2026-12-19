@@ -2148,6 +2148,54 @@ class FormPostResponseModeTestCase(TestCase, AuthorizeEndpointMixin):
         _, fields = self._form(response)
         self.assertEqual(fields["error"], "access_denied")
         self.assertEqual(fields["state"], FORM_POST_STATE)
+
+    def _request_object(self, **claims):
+        """An unsigned (alg none) Request Object."""
+        return jwt.encode(claims, None, algorithm="none")
+
+    def test_request_not_supported_uses_request_object_response_mode(self):
+        """
+        response_mode and state only in the Request Object are used to return the
+        request_not_supported error (OIDC Core 6.1, OAuth 2.0 Multiple Response Types).
+        """
+        client = create_fake_client(response_type="code", require_consent=False)
+        data = self._data(client)
+        del data["response_mode"]
+        del data["state"]
+        data["request"] = self._request_object(
+            response_mode="form_post",
+            state="object-state",
+            redirect_uri="https://attacker.example/cb",
+        )
+
+        response = self._auth_request("get", data, is_user_authenticated=True)
+
+        action, fields = self._form(response)
+        # The redirect_uri is still the validated one.
+        self.assertEqual(action, client.default_redirect_uri)
+        self.assertEqual(fields["error"], "request_not_supported")
+        self.assertEqual(fields["state"], "object-state")
+
+    def test_request_not_supported_request_object_supersedes_query(self):
+        client = create_fake_client(response_type="code", require_consent=False)
+        data = self._data(client, request=self._request_object(response_mode="query"))
+
+        response = self._auth_request("get", data, is_user_authenticated=True)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("error=request_not_supported", response["Location"])
+        self.assertIn("state=" + FORM_POST_STATE, response["Location"])
+
+    def test_request_not_supported_with_unreadable_request_object(self):
+        client = create_fake_client(response_type="code", require_consent=False)
+        for request in ("not-a-jwt", "a.bm90LWpzb24.c", self._request_object(response_mode="x")):
+            data = self._data(client, request=request)
+
+            response = self._auth_request("get", data, is_user_authenticated=True)
+
+            _, fields = self._form(response)
+            self.assertEqual(fields["error"], "request_not_supported")
+            self.assertEqual(fields["state"], FORM_POST_STATE)
         self.assertNotIn("code", fields)
 
     def test_prompt_none_error(self):
