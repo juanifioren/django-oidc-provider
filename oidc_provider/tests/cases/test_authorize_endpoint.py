@@ -978,6 +978,39 @@ class AuthorizationImplicitFlowTestCase(TestCase, AuthorizeEndpointMixin):
         self.assertNotIn("access_token", response["Location"])
         self.assertIn("id_token", response["Location"])
 
+    def _implicit_id_token(self, client, scope="openid email"):
+        data = {
+            "client_id": client.client_id,
+            "redirect_uri": client.default_redirect_uri,
+            "response_type": next(client.response_type_values()),
+            "scope": scope,
+            "state": self.state,
+            "nonce": self.nonce,
+            "allow": "Accept",
+        }
+        response = self._auth_request("post", data, is_user_authenticated=True)
+        fragment = parse_qs(urlsplit(response["Location"]).fragment)
+        return jwt.decode(fragment["id_token"][0], options={"verify_signature": False})
+
+    def test_idtoken_response_includes_scope_claims(self):
+        """
+        When no Access Token is issued (response_type=id_token), the claims of the
+        requested scopes are returned in the ID Token.
+
+        See: https://openid.net/specs/openid-connect-core-1_0.html#ScopeClaims
+        """
+        id_token = self._implicit_id_token(self.client_no_access)
+
+        self.assertEqual(id_token["email"], "johndoe@example.com")
+        # Only the requested scopes.
+        self.assertNotIn("given_name", id_token)
+
+    def test_idtoken_token_response_keeps_claims_in_userinfo(self):
+        # With an Access Token the claims come from the UserInfo Endpoint, as before.
+        id_token = self._implicit_id_token(self.client_code)
+
+        self.assertNotIn("email", id_token)
+
     def test_idtoken_token_at_hash(self):
         """
         Implicit client requesting `id_token token` receives

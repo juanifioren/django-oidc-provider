@@ -138,7 +138,7 @@ OIDC_IDTOKEN_INCLUDE_CLAIMS
 
 OPTIONAL. ``bool``. If enabled, id_token will include standard (and extra if defined) claims of the user (email, first name, etc.).
 
-Default is ``False``.
+Default is ``False``. With ``response_type=id_token`` the claims are always included, as no access token is issued to get them from the userinfo endpoint (`OIDC Core 5.4 <https://openid.net/specs/openid-connect-core-1_0.html#ScopeClaims>`_).
 
 OIDC_IDTOKEN_EXPIRE
 ===================
