@@ -31,12 +31,14 @@ def create_id_token(
     auth_time=None,
     c_hash="",
     sid="",
+    include_claims=False,
 ):
     """
     Creates the id_token dictionary.
     See: http://openid.net/specs/openid-connect-core-1_0.html#IDToken
     Pass auth_time to keep the time of the original authentication (e.g. on refresh).
     Pass sid for clients with a Front-Channel or Back-Channel logout URI.
+    Pass include_claims to add the user claims even if OIDC_IDTOKEN_INCLUDE_CLAIMS is off.
     Return a dic.
     """
     if scope is None:
@@ -75,7 +77,7 @@ def create_id_token(
         dic["sid"] = sid
 
     # Inlude (or not) user standard claims in the id_token.
-    if settings.get("OIDC_IDTOKEN_INCLUDE_CLAIMS"):
+    if include_claims or settings.get("OIDC_IDTOKEN_INCLUDE_CLAIMS"):
         standard_claims = StandardScopeClaims(token)
         dic.update(standard_claims.create_response_dic())
 

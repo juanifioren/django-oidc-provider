@@ -287,6 +287,10 @@ class AuthorizeEndpoint:
                     # (OIDC Core 3.3.2.11).
                     if self.grant_type == "hybrid":
                         kwargs["c_hash"] = code.c_hash
+                    # No Access Token is issued, so the scope claims go in the ID Token
+                    # (OIDC Core 5.4).
+                    if self.params["response_type"] == "id_token":
+                        kwargs["include_claims"] = True
                     id_token_dic = create_id_token(**kwargs)
 
                     # Check if response_type must include id_token in the response.
