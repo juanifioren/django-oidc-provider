@@ -8,6 +8,8 @@ All notable changes to this project will be documented in this file.
 Unreleased
 ==========
 
+* Added: ``OIDC_GET_LOGIN_URL`` setting to choose the login URL per client or request (#503).
+
 1.1.0
 =====
 

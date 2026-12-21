@@ -110,6 +110,18 @@ class AuthorizeView(View):
         }
         return f"{request.path}?{urlencode(params)}"
 
+    @staticmethod
+    def login_redirect(request, authorize, next_page):
+        """Redirect to the login URL chosen by OIDC_GET_LOGIN_URL for this client."""
+        get_login_url = settings.get("OIDC_GET_LOGIN_URL", import_str=True)
+        login_url = get_login_url(
+            client=authorize.client,
+            next_page=next_page,
+            request=request,
+            prompt=authorize.params["prompt"],
+        )
+        return redirect_to_login(next_page, login_url)
+
     def authorization_request(self, request, full_path):
         authorize = self.authorize_endpoint_class(request)
 
@@ -132,7 +144,7 @@ class AuthorizeView(View):
                     else:
                         django_user_logout(request)
                         next_page = strip_prompt_login(full_path)
-                        return redirect_to_login(next_page, settings.get("OIDC_LOGIN_URL"))
+                        return self.login_redirect(request, authorize, next_page)
 
                 if "select_account" in authorize.params["prompt"]:
                     # TODO: see how we can support multiple accounts for the end-user.
@@ -145,7 +157,7 @@ class AuthorizeView(View):
                     else:
                         django_user_logout(request)
                         next_page = strip_prompt_login(full_path)
-                        return redirect_to_login(next_page, settings.get("OIDC_LOGIN_URL"))
+                        return self.login_redirect(request, authorize, next_page)
 
                 # With prompt=none the client expects the user of its id_token_hint;
                 # another user is logged in (OIDC Core 3.1.2.1).
@@ -170,7 +182,7 @@ class AuthorizeView(View):
                             authorize.params["redirect_uri"], "login_required", authorize.grant_type
                         )
                     django_user_logout(request)
-                    return redirect_to_login(full_path, settings.get("OIDC_LOGIN_URL"))
+                    return self.login_redirect(request, authorize, full_path)
 
                 # Disabling require_consent is an explicit administrative consent decision
                 # (OIDC Core 3.1.2.4), so it applies to public clients too.
@@ -221,9 +233,9 @@ class AuthorizeView(View):
                     )
                 if {"login", "select_account"} & authorize.params["prompt"]:
                     next_page = strip_prompt_login(full_path)
-                    return redirect_to_login(next_page, settings.get("OIDC_LOGIN_URL"))
+                    return self.login_redirect(request, authorize, next_page)
 
-                return redirect_to_login(full_path, settings.get("OIDC_LOGIN_URL"))
+                return self.login_redirect(request, authorize, full_path)
 
         except (ClientIdError, RedirectUriError) as error:
             context = {
@@ -255,7 +267,7 @@ class AuthorizeView(View):
             if not get_attr_or_callable(request.user, "is_authenticated"):
                 # The session ended on the consent page: log in again, then show it again.
                 next_page = self.post_params_as_path(request)
-                return redirect_to_login(next_page, settings.get("OIDC_LOGIN_URL"))
+                return self.login_redirect(request, authorize, next_page)
 
             if not request.POST.get("allow"):
                 signals.user_decline_consent.send(

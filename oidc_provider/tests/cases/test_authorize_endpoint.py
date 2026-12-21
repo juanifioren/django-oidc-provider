@@ -44,6 +44,14 @@ from oidc_provider.views import TokenView
 from oidc_provider.views import userinfo
 
 
+def get_branded_login_url(client, next_page, request, prompt):
+    return f"/login/{client.client_id}/"
+
+
+def get_recording_login_url(client, next_page, request, prompt):
+    return "/login/{}/".format("-".join(sorted(prompt)))
+
+
 class AuthorizeEndpointMixin:
     def _auth_request(self, method, data=None, is_user_authenticated=False, consent_form=True):
         """
@@ -821,6 +829,68 @@ class AuthorizationCodeFlowTestCase(TestCase, AuthorizeEndpointMixin):
         logout_patched.assert_not_called()
         render_patched.assert_called_once()
         self.assertTrue(render_patched.call_args[0][1], settings.get("OIDC_TEMPLATES")["authorize"])
+
+    @override_settings(
+        OIDC_GET_LOGIN_URL="oidc_provider.tests.cases.test_authorize_endpoint.get_branded_login_url"
+    )
+    def test_get_login_url_hook_chooses_login_url(self):
+        """
+        OIDC_GET_LOGIN_URL receives the client, the next page and the request,
+        and the user is sent to the login URL it returns.
+        """
+        data = {
+            "client_id": self.client_code.client_id,
+            "redirect_uri": self.client_code.default_redirect_uri,
+            "response_type": "code",
+            "scope": "openid email",
+            "state": self.state,
+        }
+
+        response = self._auth_request("get", data)
+
+        self.assertEqual(response.status_code, 302)
+        location = urlsplit(response["Location"])
+        self.assertEqual(location.path, f"/login/{self.client_code.client_id}/")
+        next_page = parse_qs(location.query)["next"][0]
+        self.assertEqual(parse_qs(urlsplit(next_page).query)["state"], [self.state])
+
+    @override_settings(
+        OIDC_GET_LOGIN_URL="oidc_provider.tests.cases.test_authorize_endpoint.get_recording_login_url"
+    )
+    @patch("oidc_provider.views.django_user_logout")
+    def test_get_login_url_hook_receives_prompt(self, logout_patched):
+        """
+        The hook gets the prompt values, so the login page can tell
+        prompt=login from prompt=select_account.
+        """
+        for prompt in ("login", "select_account"):
+            with self.subTest(prompt=prompt):
+                data = {
+                    "client_id": self.client_code.client_id,
+                    "redirect_uri": self.client_code.default_redirect_uri,
+                    "response_type": "code",
+                    "scope": "openid email",
+                    "state": self.state,
+                    "prompt": prompt,
+                }
+
+                response = self._auth_request("get", data, is_user_authenticated=True)
+
+                self.assertEqual(response.status_code, 302)
+                self.assertEqual(urlsplit(response["Location"]).path, f"/login/{prompt}/")
+
+    def test_login_url_defaults_to_oidc_login_url(self):
+        data = {
+            "client_id": self.client_code.client_id,
+            "redirect_uri": self.client_code.default_redirect_uri,
+            "response_type": "code",
+            "scope": "openid email",
+            "state": self.state,
+        }
+
+        response = self._auth_request("get", data)
+
+        self.assertTrue(response["Location"].startswith(settings.get("OIDC_LOGIN_URL")))
 
     def test_strip_prompt_login(self):
         """

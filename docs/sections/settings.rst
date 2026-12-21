@@ -12,6 +12,19 @@ OPTIONAL. ``str``. Used to log the user in. By default Django's ``LOGIN_URL`` wi
 
 ``str``. Default is ``/accounts/login/`` (Django's ``LOGIN_URL``).
 
+OIDC_GET_LOGIN_URL
+==================
+
+OPTIONAL. ``str``. A string with the location of your function. It chooses the login URL for each authorization request, for example to show a branded login page per client.
+
+The function receives the ``client`` (``Client`` instance), ``next_page`` (the URL the user returns to after logging in), the Django ``request`` and ``prompt`` (the ``prompt`` values of the authorization request, e.g. to tell ``login`` from ``select_account``), and returns the login URL as a ``str``.
+
+Default is::
+
+    def default_get_login_url(client, next_page, request, prompt):
+
+        return settings.get("OIDC_LOGIN_URL")
+
 SITE_URL
 ========
 
