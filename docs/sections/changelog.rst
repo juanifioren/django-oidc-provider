@@ -12,6 +12,7 @@ Unreleased
 * Added: Rewrote the OAuth2 Server docs, covering every grant, PKCE, refresh tokens and how APIs check access tokens.
 * Added: ``OIDC_PKCE_REQUIRED`` setting to require PKCE in every request that returns a code. Off by default.
 * Added: ``OIDC_PKCE_PLAIN_ENABLE`` setting. Set it to ``False`` to accept only the ``S256`` PKCE method.
+* Fixed: The ``client_credentials`` grant now requires a confidential client, as RFC 6749 4.4 says. A public client with scopes set got an access token with only its ``client_id``, without any secret (GHSA-wg2h-44xf-5xrj). Thanks @qw3rtyou.
 * Fixed: Logout no longer redirects to a registered ``post_logout_redirect_uri`` the RP didn't send, or from the logout prompt, as RP-Initiated Logout 1.0 sections 3 and 4 say. The user sees the logged-out page instead. RPs that want the redirect must send ``post_logout_redirect_uri`` with ``id_token_hint``.
 * Fixed: The ``request_not_supported`` error now uses the ``response_mode`` and ``state`` sent inside the Request Object, as their values supersede the query ones (OIDC Core 6.1). With ``response_mode=form_post`` only in the Request Object, the error was sent in the query and without the ``state``.
 * Fixed: With ``response_type=id_token``, the claims of the requested scopes are now in the ID Token, as OIDC Core 5.4 says. No access token is issued, so clients had no way to get them unless ``OIDC_IDTOKEN_INCLUDE_CLAIMS`` was on.

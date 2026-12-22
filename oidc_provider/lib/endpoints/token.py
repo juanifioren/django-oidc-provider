@@ -148,6 +148,10 @@ class TokenEndpoint:
                 logger.debug("[Token] Refresh token has expired")
                 raise TokenError("invalid_grant")
         elif self.params["grant_type"] == "client_credentials":
+            # Only confidential clients can use it (RFC 6749, 4.4).
+            if self.client.client_type != "confidential":
+                logger.debug("[Token] Public client using client credentials")
+                raise TokenError("unauthorized_client")
             if not self.client._scope:
                 logger.debug("[Token] Client using client credentials with empty scope")
                 raise TokenError("invalid_scope")

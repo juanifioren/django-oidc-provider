@@ -1336,6 +1336,24 @@ class TokenTestCase(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(json.loads(response.content.decode("utf-8"))["error"], "invalid_client")
 
+    def test_client_credentials_public_client_rejected(self):
+        """
+        Only confidential clients can use client_credentials (RFC 6749, 4.4).
+        """
+        public_client = create_fake_client(response_type="code", is_public=True)
+        public_client.scope = ["openid", "email"]
+        public_client.save()
+
+        response = self._post_request(
+            {"client_id": public_client.client_id, "grant_type": "client_credentials"}
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            json.loads(response.content.decode("utf-8"))["error"], "unauthorized_client"
+        )
+        self.assertFalse(Token.objects.exists())
+
     @override_settings(OIDC_INTROSPECTION_VALIDATE_AUDIENCE_SCOPE=False)
     def test_client_credentials_grant_type(self):
         fake_scopes_list = ["scopeone", "scopetwo", INTROSPECTION_SCOPE]

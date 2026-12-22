@@ -76,7 +76,7 @@ Every refresh returns a new refresh token, and the old one stops working. Store 
 Client Credentials Grant
 ========================
 
-A client can get an access token with only its client ID and secret, to access its own resources. The scopes it can get are the ones in its ``scope`` field, which you set in the Django admin or in code::
+A confidential client can get an access token with only its client ID and secret, to access its own resources. Public clients get ``unauthorized_client`` (`RFC 6749 section 4.4 <https://www.rfc-editor.org/rfc/rfc6749#section-4.4>`_). The scopes it can get are the ones in its ``scope`` field, which you set in the Django admin or in code::
 
     client.scope = ['read_books', 'add_books']
     client.save()

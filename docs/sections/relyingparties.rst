@@ -27,7 +27,7 @@ Properties
 * ``redirect_uris``: List of redirect URIs.
 * ``scope``: List of scopes the client is allowed to use. It is only checked in these cases (see :ref:`oauth2` and :ref:`tokenintrospection`):
 
-  * ``client_credentials`` and ``password`` grants: requested scopes must be in this list, otherwise ``invalid_scope`` is returned. If no ``scope`` is requested, the token gets all of them. ``client_credentials`` requires it to be non-empty.
+  * ``client_credentials`` and ``password`` grants: requested scopes must be in this list, otherwise ``invalid_scope`` is returned. If no ``scope`` is requested, the token gets all of them. ``client_credentials`` requires it to be non-empty, and a confidential client.
   * Token introspection: it must include ``token_introspection``, and also the token audience when ``OIDC_INTROSPECTION_VALIDATE_AUDIENCE_SCOPE`` is enabled.
 
   By default it is **not** checked in the authorization code, implicit or hybrid flows, where the scopes come from the request and the user's consent. Enable ``OIDC_RESTRICT_SCOPES_TO_CLIENT`` to also drop requested scopes that aren't in this list there.
