@@ -94,6 +94,13 @@ def default_sub_generator(user):
     return str(user.id)
 
 
+def default_get_login_url(client, next_page, request, prompt):
+    """
+    Default function for setting OIDC_GET_LOGIN_URL.
+    """
+    return settings.get("OIDC_LOGIN_URL")
+
+
 def default_after_userlogin_hook(request, user, client):
     """
     Default function for setting OIDC_AFTER_USERLOGIN_HOOK.
