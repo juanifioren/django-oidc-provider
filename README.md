@@ -21,4 +21,4 @@ Supports the latest versions of Django and Python.
 
 ## Thanks to our sponsors
 
-[![Agilentia](https://avatars.githubusercontent.com/u/1707212?s=60&v=4)](https://github.com/agilentia)
+[![Agilentia](https://avatars.githubusercontent.com/u/1707212?s=60&v=4)](https://github.com/agilentia) [![Dylan Blanqué](https://avatars.githubusercontent.com/u/68660667?s=60&v=4)](https://github.com/dblanque)
